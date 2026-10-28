@@ -1892,9 +1892,12 @@ ${llm.model_rationale || 'N/A'}`;
   };
 
   // ═══ BOOT ═══
+  window.app = app;
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {
     init();
   }
 })();
+
+

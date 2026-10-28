@@ -1,10 +1,9 @@
 /**
- * DemandSense AI — Autonomous Agent Chat Controller
- * ====================================================
- * Manages the floating AI assistant drawer, ReAct reasoning trace viewer,
- * Multi-Agent War Room, Scenario Copilot, and Live Sentinel monitoring.
- *
- * Author: Anshul Silhare
+ * DemandSense AI — Autonomous Agentic Chat Drawer & Copilot
+ * ============================================================
+ * Provides natural-language dialogue, function calling,
+ * Cross-Functional Decision Hub, Scenario Copilot, and Live Sentinel monitoring.
+ * Features an intelligent offline fallback engine.
  */
 
 (function () {
@@ -229,7 +228,7 @@
     const currentSku = window.state?.activeSku || window.state?.sku || 'SKU001';
     const chips = [
       { label: '✨ 2-Min Recruiter Tour', query: '__TOUR__' },
-      { label: '🏛️ War Room Analysis', query: '__WARROOM__' },
+      { label: '🏛️ Cross-Functional Review', query: '__WARROOM__' },
       { label: '🔮 Scenario Copilot', query: '__SCENARIOS__' },
       { label: '📋 Morning Portfolio Brief', query: 'Generate an executive portfolio brief for all 20 SKUs.' },
       { label: `📦 Reorder Check: ${currentSku}`, query: `Should I place a purchase order for ${currentSku} based on current forecast?` },
@@ -282,7 +281,7 @@
       window.runRecruiterTour();
       return;
     }
-    if (lower === '__warroom__' || lower === 'war room' || lower === 'warroom') {
+    if (lower === '__warroom__' || lower === 'war room' || lower === 'warroom' || lower === 'cross-functional' || lower === 'decision hub') {
       window.runWarRoom();
       return;
     }
@@ -365,12 +364,12 @@
         <div class="tour-container">
           <div class="tour-step-card">
             <div class="tour-step-header">
-              <span>1. Multi-Agent War Room (Prophet + XGBoost + OR)</span>
-              <span style="font-size:0.65rem;opacity:0.7;">3 Specialists</span>
+              <span>1. Cross-Functional Decision Hub (Prophet + XGBoost + OR)</span>
+              <span style="font-size:0.65rem;opacity:0.7;">3 Specialist Roles</span>
             </div>
             <div class="tour-step-desc">Orchestrates Demand Planner, Inventory Controller, and Risk Analyst in parallel to produce consensus directives.</div>
             <button class="tour-step-action-btn" onclick="window.runWarRoomForSku('SKU001')">
-              🚀 Launch War Room (SKU001)
+              🚀 Launch Decision Review (SKU001)
             </button>
           </div>
 
@@ -433,7 +432,7 @@
       <div class="ai-msg-bubble agent-msg">
         <div class="msg-avatar">🏛️</div>
         <div class="msg-content">
-          <div class="msg-sender">WAR ROOM — SELECT SKU</div>
+          <div class="msg-sender">CROSS-FUNCTIONAL REVIEW — SELECT SKU</div>
           <p>Which product would you like the <strong>Demand Planner, Inventory Controller, and Risk Analyst</strong> to collaborate on?</p>
           
           <div class="sku-picker-container">
@@ -448,7 +447,7 @@
                 ${optionsHtml}
               </select>
               <button class="sku-picker-launch-btn" onclick="window.runWarRoomFromSelect(this)">
-                🚀 Launch War Room
+                🚀 Launch Decision Review
               </button>
             </div>
           </div>
@@ -552,14 +551,14 @@
     const sku = skuId || 'SKU001';
     const prod = FMCG_CATALOG.find(p => p.id === sku);
     const prodName = prod ? prod.name : sku;
-    const query = customQuery || `Conduct a comprehensive War Room analysis for ${sku} (${prodName}) evaluating demand trajectory, inventory coverage, and rupee financial risk.`;
+    const query = customQuery || `Conduct a comprehensive Cross-Functional Review for ${sku} (${prodName}) evaluating demand trajectory, inventory coverage, and rupee financial risk.`;
 
     if (window.state?.activeTab !== 'tab6') {
       toggleChatPanel(true);
     }
-    appendUserMessage(`🏛️ War Room Request: ${sku} — ${prodName}`);
+    appendUserMessage(`🏛️ Cross-Functional Review Request: ${sku} — ${prodName}`);
 
-    const typingId = appendTypingIndicator(`War Room: Analyzing ${sku} across 3 specialists in parallel...`);
+    const typingId = appendTypingIndicator(`Decision Hub: Analyzing ${sku} across 3 specialist roles in parallel...`);
     isSending = true;
     if (chatSendBtn) chatSendBtn.disabled = true;
 
@@ -576,13 +575,13 @@
       });
 
       if (!res.ok) {
-        throw new Error(`Server returned ${res.status}. The War Room may still be warming up — please retry in 30 seconds.`);
+        throw new Error(`Server returned ${res.status}. The Decision Hub may still be warming up — please retry in 30 seconds.`);
       }
       const data = await res.json();
       removeTypingIndicator(typingId);
 
       if (data.error) {
-        appendAgentMessage(`⚠️ **War Room Error:** ${data.error}`);
+        appendAgentMessage(`⚠️ **Decision Hub Error:** ${data.error}`);
         return;
       }
 
@@ -590,7 +589,7 @@
       const htmlContent = `
         <div class="msg-avatar">🏛️</div>
         <div class="msg-content" style="background:transparent; border:none; box-shadow:none; padding:0;">
-          <div class="msg-sender" style="margin-left: 0.5rem; margin-bottom: 0.8rem;">WAR ROOM — SPECIALIST COLLABORATION (${escapeHtml(sku)})</div>
+          <div class="msg-sender" style="margin-left: 0.5rem; margin-bottom: 0.8rem;">CROSS-FUNCTIONAL DECISION HUB — SPECIALIST COLLABORATION (${escapeHtml(sku)})</div>
           ${reportHtml}
         </div>
       `;
@@ -603,7 +602,7 @@
       }
     } catch (err) {
       removeTypingIndicator(typingId);
-      appendAgentMessage(`⚠️ **Connection Error:** Could not reach War Room. (${err.message})`);
+      appendAgentMessage(`⚠️ **Connection Error:** Could not reach Decision Hub. (${err.message})`);
     } finally {
       isSending = false;
       if (chatSendBtn) chatSendBtn.disabled = false;
@@ -761,7 +760,7 @@
             <div class="executive-directive">
               <div class="directive-header">
                 <span class="title-icon">🏛️</span>
-                <span>War Room Unified Directive</span>
+                <span>Executive Consensus Directive</span>
               </div>
               ${actionsHtml}
             </div>
@@ -928,7 +927,7 @@
           <td>${Number(s.recommended_po_qty_units || 0).toLocaleString()} units</td>
           <td>
             <button class="agent-action-primary-btn" style="padding:0.25rem 0.65rem; font-size:0.72rem;" onclick="window.selectAgentSkuAndRunWarRoom('${s.sku_id}')">
-              Launch War Room ➔
+              Decision Review ➔
             </button>
           </td>
         </tr>
@@ -1002,12 +1001,12 @@
 
     const prod = FMCG_CATALOG.find(p => p.id === sku);
     const prodName = prod ? prod.name : sku;
-    if (title) title.textContent = `Multi-Agent Specialist Collaboration — ${sku} (${prodName})`;
+    if (title) title.textContent = `Cross-Functional Specialist Review — ${sku} (${prodName})`;
 
     container.innerHTML = `
       <div style="padding: 3rem; text-align: center; color: var(--text2);">
         <div style="font-size: 2.2rem; margin-bottom: 0.75rem; animation: pulse-dot 1.5s infinite;">🏛️</div>
-        <div style="font-weight: 700; font-size: 1.05rem; color: var(--text);">Convening Multi-Agent War Room for ${escapeHtml(sku)}...</div>
+        <div style="font-weight: 700; font-size: 1.05rem; color: var(--text);">Convening Cross-Functional Decision Hub for ${escapeHtml(sku)}...</div>
         <div style="font-size: 0.8rem; margin-top: 0.35rem; color: var(--text3);">Demand Planner, Inventory Controller, and Risk Analyst running in parallel...</div>
       </div>
     `;
@@ -1017,7 +1016,7 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          query: `Conduct comprehensive War Room analysis for ${sku}`,
+          query: `Conduct comprehensive Cross-Functional review for ${sku}`,
           session_context: { sku_id: sku, current_stock: window.state?.stock || 25000 }
         })
       });
@@ -1028,7 +1027,7 @@
     } catch (err) {
       container.innerHTML = `
         <div style="padding: 2.5rem; text-align: center; color: var(--red);">
-          ⚠️ Could not load War Room for ${escapeHtml(sku)} (${err.message}).
+          ⚠️ Could not load Decision Hub for ${escapeHtml(sku)} (${err.message}).
           <div style="margin-top: 1rem;">
             <button class="agent-action-primary-btn" onclick="window.loadAgentTabWarRoom('${sku}', true)">Retry</button>
           </div>

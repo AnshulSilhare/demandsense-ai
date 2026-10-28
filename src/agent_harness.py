@@ -337,8 +337,8 @@ class AgentHarness:
         def match_words(pattern: str) -> bool:
             return bool(re.search(r'\b(?:' + pattern + r')\b', lower_query, re.IGNORECASE))
 
-        # 1. War Room Intent
-        if match_words(r"war\s*room|warroom|specialist|specialists|council|convene"):
+        # 1. Cross-Functional Decision Hub Intent
+        if match_words(r"war\s*room|warroom|specialist|specialists|council|convene|cross\s*functional|decision\s*hub"):
             tools_called.append("run_warroom")
             steps.append({"type": "warroom_consensus", "sku": target_sku})
             try:
@@ -349,11 +349,11 @@ class AgentHarness:
                     for sid in ["demand_planner", "inventory_controller", "risk_analyst"]
                 ]
                 synthesis = warroom._synthesize_reports(user_query, reports)
-                answer = f"### 🏛️ Multi-Agent War Room Executive Consensus: {sku_name} ({target_sku})\n\n{synthesis}"
-                self._record_history(session_id, user_query, target_sku, "warroom", f"War Room for {sku_name}")
+                answer = f"### 🏛️ Cross-Functional Executive Consensus Review: {sku_name} ({target_sku})\n\n{synthesis}"
+                self._record_history(session_id, user_query, target_sku, "decision_hub", f"Cross-Functional Review for {sku_name}")
                 return {"answer": answer, "steps": steps, "tools_called": tools_called, "active_sku": target_sku}
             except Exception as e:
-                logger.error(f"Offline war room failed: {e}")
+                logger.error(f"Offline cross-functional review failed: {e}")
 
         # 2. Portfolio Brief Intent
         if match_words(r"brief|portfolio|all skus|morning brief|overview"):
@@ -558,7 +558,7 @@ class AgentHarness:
                 "2. 📦 **Inventory & Reorder Decisions**: Calculate safety stock, ROP, days of supply, and POs (`check_inventory_status`)\n"
                 "3. 🎉 **Festival Surge Analysis**: Check upcoming Indian festival demand multipliers (`get_upcoming_festivals`)\n"
                 "4. ⚡ **What-If Simulations**: Model price elasticity, promotional lift, and supply delays (`run_whatif_scenario`)\n"
-                "5. 🏛️ **War Room**: Multi-agent specialist review combining demand, inventory, and risk\n\n"
+                "5. 🏛️ **Cross-Functional Decision Hub**: Specialist review combining demand, inventory, and financial risk\n\n"
                 "💡 *Try clicking any quick-action chip above or asking: 'Should I reorder SKU007 for Navratri?'*"
             )
             self._record_history(session_id, user_query, target_sku, "greeting", "Intro greeting")

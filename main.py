@@ -1217,13 +1217,13 @@ async def agent_reset_endpoint(request: Request):
 
 
 # ═══════════════════════════════════════════════════════════════
-# OPTION C — MULTI-AGENT WAR ROOM
+# OPTION C — CROSS-FUNCTIONAL DECISION HUB
 # ═══════════════════════════════════════════════════════════════
 
 @app.post("/api/agent/warroom")
 async def agent_warroom_endpoint(request: Request):
     """
-    Multi-Agent War Room: Runs query through 3 specialist agents
+    Cross-Functional Decision Hub: Runs query through 3 specialist roles
     (Demand Planner, Inventory Controller, Risk Analyst) and synthesizes.
     """
     try:

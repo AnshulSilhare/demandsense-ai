@@ -713,8 +713,8 @@ if(localStorage.getItem('ds-theme')==='dark'||(!localStorage.getItem('ds-theme')
   <div class="tab-content" id="tab6">
     <div class="agent-command-header">
       <div class="section-label">Module 06 — Autonomous Agent Command Center</div>
-      <div class="section-title">Agentic AI & War Room</div>
-      <div class="section-subtitle">Multi-agent supply chain intelligence, scenario planning, and autonomous execution.</div>
+      <div class="section-title">Agentic Decision Center &amp; Cross-Functional Hub</div>
+      <div class="section-subtitle">Cross-functional supply chain intelligence, scenario planning, and autonomous execution.</div>
     </div>
 
     <!-- Agent Command Toolbar: Sub-Nav on Left, Product Selector on Right -->
@@ -722,7 +722,7 @@ if(localStorage.getItem('ds-theme')==='dark'||(!localStorage.getItem('ds-theme')
       <div class="agent-subnav-capsule" id="agentSubNav">
         <button class="agent-subnav-btn active" data-subtab="warroom">
           <span class="subnav-icon">🏛️</span>
-          <span>Multi-Agent War Room</span>
+          <span>Cross-Functional Decision Hub</span>
         </button>
         <button class="agent-subnav-btn" data-subtab="scenarios">
           <span class="subnav-icon">🔮</span>
@@ -750,9 +750,9 @@ if(localStorage.getItem('ds-theme')==='dark'||(!localStorage.getItem('ds-theme')
     <!-- Sub-Tab 1: Multi-Agent War Room View -->
     <div class="agent-view-panel active" id="agentViewWarroom">
       <div class="agent-view-header flex-between mb-12">
-        <div class="agent-view-title" id="warroomTargetTitle">Multi-Agent Specialist Collaboration</div>
+        <div class="agent-view-title" id="warroomTargetTitle">Cross-Functional Specialist Collaboration</div>
         <button class="agent-action-primary-btn" id="agentRunWarroomBtn">
-          <span>🚀 Re-run War Room</span>
+          <span>🚀 Run Decision Review</span>
         </button>
       </div>
       <div class="agent-card-workspace" id="agentWarroomContainer">
@@ -963,5 +963,30 @@ if(localStorage.getItem('ds-theme')==='dark'||(!localStorage.getItem('ds-theme')
 <script src="/static/js/agentChat.js?v=3.1.3"></script>
 <script src="/static/js/app.js?v=3.1.3"></script>
 
+<script>
+window.addEventListener('message', function(e) {
+  if(e.data && e.data.type === 'SWITCH_TAB') {
+    if (window.DemandSenseApp && window.DemandSenseApp.switchTab) {
+        window.DemandSenseApp.switchTab(e.data.tab);
+    }
+  }
+});
+window.addEventListener('hashchange', function() {
+  const hash = window.location.hash.substring(1);
+  if(hash && hash.startsWith('tab') && window.DemandSenseApp && window.DemandSenseApp.switchTab) {
+    window.DemandSenseApp.switchTab(hash);
+  }
+});
+document.addEventListener('DOMContentLoaded', function() {
+  setTimeout(() => {
+    const hash = window.location.hash.substring(1);
+    if(hash && hash.startsWith('tab') && window.DemandSenseApp && window.DemandSenseApp.switchTab) {
+      window.DemandSenseApp.switchTab(hash);
+    }
+  }, 300);
+});
+</script>
 </body>
 </html>
+
+

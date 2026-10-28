@@ -1,13 +1,13 @@
 """
-DemandSense AI — Multi-Agent War Room
-========================================
-Implements Option C: Specialized agents that collaborate like a real operations team.
+DemandSense AI — Cross-Functional Decision Hub
+=============================================
+Implements Option C: Specialized agents that collaborate like a cross-functional operations team.
 
 Architecture:
   1. Demand Planner Agent   — Forecasts, trends, seasonality analysis
   2. Inventory Controller   — Stock levels, safety stock, reorder decisions
   3. Risk Analyst           — Financial quantification, scenario comparison
-  4. Executive Synthesizer  — Combines all specialist outputs into unified brief
+  4. Executive Synthesizer  — Combines all specialist outputs into unified directive
 
 Author: Anshul Silhare
 """
@@ -24,7 +24,7 @@ SPECIALISTS = {
     "demand_planner": {
         "role": "Demand Planner",
         "icon": "🔮",
-        "system_prompt": """You are the Demand Planner specialist in a supply chain war room.
+        "system_prompt": """You are the Demand Planning specialist in a cross-functional supply chain decision review.
 Your expertise: demand forecasting, trend analysis, seasonality patterns, festival impact.
 Focus strictly on demand-side metrics. Be concise with specific numbers.""",
         "tools": ["run_demand_forecast", "get_upcoming_festivals", "list_available_skus"],
@@ -32,7 +32,7 @@ Focus strictly on demand-side metrics. Be concise with specific numbers.""",
     "inventory_controller": {
         "role": "Inventory Controller",
         "icon": "📦",
-        "system_prompt": """You are the Inventory Controller specialist in a supply chain war room.
+        "system_prompt": """You are the Inventory Controller specialist in a cross-functional supply chain decision review.
 Your expertise: warehouse stock levels, safety stock, reorder points, days of supply, PO timing.
 Focus strictly on inventory coverage and replenishment. Be concise with specific quantities and dates.""",
         "tools": ["check_inventory_status", "list_available_skus"],
@@ -40,7 +40,7 @@ Focus strictly on inventory coverage and replenishment. Be concise with specific
     "risk_analyst": {
         "role": "Risk Analyst",
         "icon": "💰",
-        "system_prompt": """You are the Risk Analyst specialist in a supply chain war room.
+        "system_prompt": """You are the Risk Analyst specialist in a cross-functional supply chain decision review.
 Your expertise: financial risk quantification, revenue at risk, holding costs, scenario comparison.
 Focus strictly on rupee financial implications (₹ INR). Quantify everything in ₹.""",
         "tools": ["check_inventory_status", "run_whatif_scenario"],
@@ -345,7 +345,7 @@ class MultiAgentWarRoom:
             actions.append(f"3. **Risk Mitigation**: No significant financial risk identified — maintain current procurement cadence.")
 
         lines = [
-            "### 🏛️ War Room Unified Directive",
+            "### 🏛️ Unified SCM Directive & Action Plan",
             "**Consensus Action Plan:**",
         ] + actions
         return "\n".join(lines)
