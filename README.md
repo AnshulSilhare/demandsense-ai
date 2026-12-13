@@ -9,7 +9,7 @@
 [![Prophet](https://img.shields.io/badge/Meta_Prophet-1.1+-0081FB?style=for-the-badge&logo=meta&logoColor=white)](https://facebook.github.io/prophet/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.35+-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![Hugging Face](https://img.shields.io/badge/Hugging_Face-Spaces-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black)](https://huggingface.co/spaces/anshul-silhare/demandsense-ai)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Render-46E3B7?style=for-the-badge&logo=render&logoColor=black)](https://demandsense-ai-zagb.onrender.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
 <br/>
@@ -20,7 +20,7 @@
 
 <br/>
 
-**[🚀 Live Demo](https://huggingface.co/spaces/anshul-silhare/demandsense-ai)** • **[🏛️ Multi-Agent War Room](#-module-06--enterprise-multi-agent-command-center)** • **[📊 5-Model Auto-ML Arena](#-module-02--auto-ml-model-benchmark-arena)** • **[📐 Mathematical Rigor](#-mathematical-rigor--operations-formulations)** • **[⚡ REST API Reference](#-rest-api-reference)** • **[🤝 Connect on LinkedIn](https://www.linkedin.com/in/anshul-silhare)**
+**[🚀 Live Demo](https://demandsense-ai-zagb.onrender.com/)** • **[🏛️ Multi-Agent War Room](#-module-06--enterprise-multi-agent-command-center)** • **[📊 5-Model Auto-ML Arena](#-module-02--auto-ml-model-benchmark-arena)** • **[📐 Mathematical Rigor](#-mathematical-rigor--operations-formulations)** • **[⚡ REST API Reference](#-rest-api-reference)** • **[🤝 Connect on LinkedIn](https://www.linkedin.com/in/anshul-silhare)**
 
 ---
 
