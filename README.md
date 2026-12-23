@@ -63,7 +63,7 @@ In the Indian Fast-Moving Consumer Goods (FMCG) ecosystem, demand fluctuates dra
                      ┌───────────────┴───────────────┐
                      ▼                               ▼
         ⚡ AUTOMATED PO REORDER            📄 1-PAGE EXECUTIVE MEMO
-     (Optimal Replenishment Dispatch)       (Base64 Data URI PDF Brief)
+     (Optimal Replenishment Dispatch)       (Downloadable PDF Brief)     
 ```
 
 ---
@@ -110,7 +110,7 @@ flowchart TD
     subgraph L5["<b>Layer 5: Decision Triggers & High-Performance Serving</b>"]
         direction LR
         SYNTH --> PO_CSV["📋 <b>Purchase Order CSV</b><br/>Automated Reorder Dispatch"]
-        SYNTH --> PDF["📄 <b>1-Page Executive PDF Memo</b><br/>Base64 Data URI Memo"]
+        SYNTH --> PDF["📄 <b>1-Page Executive PDF Memo</b><br/>PDF Download"]
         SYNTH --> API["⚡ <b>FastAPI REST Gateway</b><br/>Sub-50ms Production Serving"]
     end
 
@@ -228,7 +228,7 @@ flowchart TD
   3. *Financial Rupee Exposure & Holding Liability*
   4. *AI Model Rationale & Forecast Reliability*
 * **Purchase Order (PO) Automation**: Computes precise replenishment quantities, supplier dispatch schedules, and required delivery deadlines.
-* **Executive Document Exporter**: Automated generation of **Purchase Order CSV** datasets and **1-Page Executive PDF Briefs** via Base64 Data URIs (eliminating download interception issues).
+* **Executive Document Exporter**: Automated generation of **Purchase Order CSV** datasets and **1-Page Executive PDF Briefs** as file downloads.
 
 ---
 
@@ -397,7 +397,7 @@ The platform models the physical realities of the Indian retail landscape across
 | **Machine Learning** | XGBoost 2.0+, Statsmodels, Scikit-Learn | Multi-model time-series forecasting arena & feature importance. |
 | **Agentic AI & LLMs** | Google Gemini 3.6 Flash API + Deterministic Heuristic Engine | Autonomous ReAct agent, function calling & 100% offline fallback. |
 | **Operations Analytics** | NumPy, Pandas, Plotly Express, Plotly Graph Objects | Mathematical optimization, safety stock modeling & geospatial visualizers. |
-| **Document Automation** | ReportLab 4.0+, Base64 Data URI Exporter | Automated generation of Purchase Orders & 1-Page Executive PDF Briefs. |
+| **Document Automation** | ReportLab 4.0+ | Automated generation of Purchase Orders & 1-Page Executive PDF Briefs. |
 | **Container & Cloud** | Docker, Hugging Face Spaces, Render.com | Reproducible containerized deployment with zero cloud lock-in. |
 
 ---
@@ -455,15 +455,23 @@ The FastAPI backend exposes modular JSON endpoints for enterprise ERP/SAP integr
 
 | Method | Endpoint | Query / Body Parameters | Response Output |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/skus` | None | Catalog of all 20 Indian SKUs, categories, and base MRPs. |
-| `GET` | `/api/regions` | None | Geographic distribution territories and regional profiles. |
-| `GET` | `/api/forecast` | `sku_id`, `region_id`, `lead_time`, `sla` | 30-day forecast, 95% CI, and winning Auto-ML model metrics. |
-| `GET` | `/api/models` | `sku_id`, `region_id` | 5-model test arena leaderboard (MAPE, RMSE, MAE, WAPE). |
-| `POST` | `/api/simulate` | `sku_id`, `surge_pct`, `price_delta`, `elasticity` | Recalculated inventory trajectory, ROP, and stockout delta. |
-| `POST` | `/api/agent/chat` | `message`, `session_id`, `current_sku` | Streaming multi-turn ReAct response with tool execution traces. |
-| `POST` | `/api/agent/warroom` | `sku_id`, `region_id` | 3-agent specialist debate + unified CSCO executive directive. |
-| `GET` | `/api/agent/portfolio-scan` | None | Complete 20-SKU enterprise scan with total ₹ revenue at risk. |
-| `GET` | `/api/export/pdf` | `sku_id`, `region_id` | 1-page executive PDF memo encoded as Base64 Data URI. |
+| `GET` | `/api/config` | None | Products, regions, service levels, festival dates and default lead time. |
+| `GET` | `/api/forecast` | `sku`, `region`, `lead_time`, `service_level`, `stock`, `include_llm` | 30-day forecast with 95% interval, stock impact, KPIs and the 5-model leaderboard. |
+| `GET` | `/api/decomposition` | `sku`, `region` | Trend, weekly pattern and residual for the last 120 days. |
+| `GET` | `/api/festival-impact` | `sku` | Festival effect summary for one SKU. |
+| `GET` | `/api/abc-classification` | None | ABC classification table for all SKUs. |
+| `GET` | `/api/regional-summary` | `sku` | Units and revenue by region. |
+| `GET` | `/api/feature-importance` | `sku`, `region` | Top 10 XGBoost features. |
+| `POST` | `/api/simulate` | JSON: `sku`, `region`, `lead_time`, `service_level`, `stock`, `sim_lt_add`, `sim_demand_mult`, `sim_price_mult`, `sim_elasticity`, `sim_promo` | Stock impact under the what-if settings. |
+| `POST` | `/api/upload-csv` | Form field `file` (CSV with `date`, `sku_id`, `units_sold`) | Loads your own data for a 30-minute session. |
+| `GET` | `/api/export/po-csv` | `sku`, `region`, `lead_time`, `service_level`, `stock` | Purchase order as a CSV file. |
+| `GET` | `/api/export/brief-pdf` | `sku`, `region`, `lead_time`, `service_level`, `stock` | 1-page executive brief as a PDF file. |
+| `POST` | `/api/agent/chat` | JSON: `query`, `session_id`, `session_context` | Answer with the tool calls used. |
+| `POST` | `/api/agent/brief` | None | Portfolio risk brief across all 20 SKUs, using an assumed stock of 1,500 units each. |
+| `POST` | `/api/agent/warroom` | JSON: `query`, `session_context` | Reports from 3 specialist roles and a combined summary. |
+| `POST` | `/api/agent/scenarios` | JSON: `sku_id`, `current_stock` | Compares 4 what-if scenarios. |
+| `POST` | `/api/agent/reset` | None | Clears the chat memory. |
+| `GET` | `/health` | None | Health check (also `/api/health`, `/ping`, `/status`). |
 
 ---
 
