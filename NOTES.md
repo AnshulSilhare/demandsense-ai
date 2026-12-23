@@ -76,14 +76,14 @@ At each time step $t$ with seasonal cycle period $m$ (where $m=7$ for weekly cyc
 
 ### 4.1 File Architecture
 * **`src/forecasting/exp_smoothing.py`**: Standalone Holt-Winters forecaster with `seasonal_periods=7` (modeling the 7-day Indian supermarket/kirana retail cycle).
-* **`src/forecasting/prophet_model.py`**: Meta Prophet implementation augmented with Indian festival calendars and an automatic fallback mechanism.
+* **`src/forecasting/prophet_model.py`**: Seasonal + festival regression with the Indian festival calendar. Uses Meta Prophet only if it is installed.
 * **`src/forecasting/auto_selector.py`**: The Auto-ML Arena engine that fits all candidate models on historical data, scores them on an unseen 60-day test set, and selects the winning model based on MAPE.
 
 ### 4.2 Cloud Deployment Fallback Safeguard
-* **Why Prophet and Exponential Smoothing may share identical metrics in cloud environments**:
+* **What runs in the cloud instead of Prophet**:
   * Meta's official `prophet` package is built on C++ Stan (`cmdstanpy`), requiring heavy C++ toolchains and >500MB of RAM during compilation.
   * In resource-constrained free-tier cloud containers (e.g., Render's 512MB RAM cap), `prophet` is kept optional to guarantee ultra-fast builds and prevent container out-of-memory (OOM) crashes.
-  * When `prophet` is not installed (`PROPHET_AVAILABLE = False`), `ProphetForecaster` automatically and safely delegates to `ExpSmoothingForecaster`. This ensures zero downtime while preserving accurate, production-ready forecasts.
+  * When `prophet` is not installed (`PROPHET_AVAILABLE = False`), `ProphetForecaster` fits its own ridge regression (trend, weekly, yearly, festival and salary-day terms) and is shown on screen as "Seasonal + festival regression".
 
 ---
 

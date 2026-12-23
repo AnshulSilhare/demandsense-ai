@@ -24,12 +24,15 @@ try:
 except ImportError:
     PROPHET_AVAILABLE = False
 
+# Name shown on screen: say "Prophet" only when Meta's library is really running
+DISPLAY_NAME = "Prophet" if PROPHET_AVAILABLE else "Seasonal + festival regression"
+
 
 class ProphetForecaster(BaseForecaster):
     """Prophet forecaster enhanced with Indian festival calendar and pure-Python Fourier fallback."""
 
     def __init__(self, weekly_order: int = 3, yearly_order: int = 5, alpha: float = 1.0):
-        super().__init__("Prophet")
+        super().__init__(DISPLAY_NAME)
         self.weekly_order = weekly_order
         self.yearly_order = yearly_order
         self.alpha = alpha

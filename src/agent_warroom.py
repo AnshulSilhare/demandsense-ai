@@ -132,7 +132,7 @@ class MultiAgentWarRoom:
         gemini_tools = [genai.protos.Tool(function_declarations=declarations)] if declarations else None
 
         model = genai.GenerativeModel(
-            model_name=os.environ.get("GEMINI_MODEL", "gemini-2.0-flash"),
+            model_name=os.environ.get("GEMINI_MODEL", "gemini-3.6-flash"),
             system_instruction=spec["system_prompt"],
             tools=gemini_tools,
         )

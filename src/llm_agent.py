@@ -5,7 +5,7 @@ Translates structured forecast outputs & inventory impact metrics into
 executive natural language action plans.
 
 Features:
-  1. Primary Engine: Google Gemini API (gemini-1.5-flash / gemini-pro)
+  1. Primary Engine: Google Gemini API (gemini-3.6-flash, or GEMINI_MODEL)
   2. Offline Fallback Engine: Rule-based template generator (100% reliable)
   3. Structured Output Parsing: Action items, financial risk, PO timing
 
@@ -29,7 +29,7 @@ class LLMPrescriptiveAgent:
             try:
                 import google.generativeai as genai
                 genai.configure(api_key=self.api_key)
-                model_name = os.environ.get("GEMINI_MODEL", "gemini-1.5-flash")
+                model_name = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
                 self.model = genai.GenerativeModel(model_name)
                 self.use_gemini = True
                 print(f"[LLM Agent] Live Google Gemini model initialized ({model_name}).")
@@ -158,7 +158,7 @@ Return ONLY valid JSON.
             fin_narrative = f"Inventory levels are balanced. Annual holding costs estimated at 25% of working capital."
 
         # Model Rationale
-        if "Prophet" in winning_model_name:
+        if "Prophet" in winning_model_name or "festival regression" in winning_model_name:
             model_rat = (f"{winning_model_name} selected (MAPE: {mape}%) due to strong capability in modeling "
                          f"Indian festival seasonality curves and holiday proximity effects.")
         elif "XGBoost" in winning_model_name:

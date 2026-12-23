@@ -364,7 +364,7 @@
         <div class="tour-container">
           <div class="tour-step-card">
             <div class="tour-step-header">
-              <span>1. Cross-Functional Decision Hub (Prophet + XGBoost + OR)</span>
+              <span>1. Cross-Functional Decision Hub (Forecasting + OR)</span>
               <span style="font-size:0.65rem;opacity:0.7;">3 Specialist Roles</span>
             </div>
             <div class="tour-step-desc">Orchestrates Demand Planner, Inventory Controller, and Risk Analyst in parallel to produce consensus directives.</div>

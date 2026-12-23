@@ -58,7 +58,7 @@
           num: '1',
           title: 'The 5 Competing Models',
           icon: '🤖',
-          text: 'The tournament trains <strong>Exponential Smoothing (Holt-Winters)</strong>, <strong>Facebook Prophet</strong>, <strong>SARIMAX</strong>, <strong>XGBoost Regressor</strong>, and a <strong>14-Day Moving Average</strong> baseline comparator.',
+          text: 'The tournament trains <strong>Exponential Smoothing (Holt-Winters)</strong>, <strong>Seasonal + festival regression</strong>, <strong>SARIMAX</strong>, <strong>XGBoost Regressor</strong>, and a <strong>14-Day Moving Average</strong> baseline comparator.',
           badge: 'Algorithm Suite'
         },
         {

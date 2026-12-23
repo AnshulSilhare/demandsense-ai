@@ -106,7 +106,7 @@ def _get_sku_forecast(sku_id: str) -> dict:
             fc_res = entry.get("forecast_res", {})
             winning_forecast = pd.DataFrame(fc_res.get("winning_forecast", []))
             _CACHE["forecast_cache"][sku_id] = {
-                "winning_model_name": fc_res.get("winning_model_name", "Prophet"),
+                "winning_model_name": fc_res.get("winning_model_name", "Auto-ML"),
                 "winning_metrics": fc_res.get("winning_metrics", {}),
                 "winning_forecast": winning_forecast,
                 "all_models_metrics": fc_res.get("all_models_metrics", {})

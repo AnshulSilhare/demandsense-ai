@@ -171,7 +171,7 @@ class AgentHarness:
             import google.generativeai as genai
             genai.configure(api_key=key)
 
-            model_name = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash")
+            model_name = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
             declarations = self._build_function_declarations()
 
             self.model = genai.GenerativeModel(

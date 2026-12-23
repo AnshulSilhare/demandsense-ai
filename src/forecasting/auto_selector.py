@@ -28,7 +28,7 @@ import pandas as pd
 from .moving_average import MovingAverageForecaster
 from .exp_smoothing import ExpSmoothingForecaster
 from .arima_model import ARIMAForecaster
-from .prophet_model import ProphetForecaster
+from .prophet_model import ProphetForecaster, DISPLAY_NAME as PROPHET_NAME
 from .xgboost_model import XGBoostForecaster
 
 warnings.filterwarnings("ignore")
@@ -149,7 +149,7 @@ class ModelAutoSelector:
             return ExpSmoothingForecaster(seasonal_periods=7)
         elif model_name == "SARIMAX":
             return ARIMAForecaster()
-        elif model_name == "Prophet":
+        elif model_name == PROPHET_NAME:
             return ProphetForecaster()
         elif model_name == "XGBoost":
             return XGBoostForecaster()
