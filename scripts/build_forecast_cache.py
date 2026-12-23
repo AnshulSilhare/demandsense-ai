@@ -114,10 +114,5 @@ def main():
     file_size_kb = output_path.stat().st_size / 1024
     logger.info(f"Done! Saved {len(PRODUCTS)} SKU precomputed forecasts ({file_size_kb:.1f} KB gzipped).")
 
-    # Also update scripts/build_forecast_cache.py with this clean implementation
-    with open(PROJECT_ROOT / "scripts" / "build_forecast_cache.py", "w", encoding="utf-8") as f:
-        with open(__file__, "r", encoding="utf-8") as src_f:
-            f.write(src_f.read().replace(r"", ""))
-
 if __name__ == "__main__":
     main()
