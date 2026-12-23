@@ -336,7 +336,7 @@
       if (data.error && !data.answer) {
         appendAgentMessage(`⚠️ **Agent Error:** ${data.error}`, []);
       } else {
-        appendAgentMessage(data.answer, data.steps || [], data.tools_called || []);
+        appendAgentMessage(data.answer, data.steps || [], data.tools_called || [], engineBadge(data.engine));
       }
     } catch (err) {
       removeTypingIndicator(typingId);
@@ -718,8 +718,10 @@
                 <div class="specialist-header-v2">
                   <div class="specialist-icon-v2">${icon}</div>
                   <div class="specialist-role-v2">${escapeHtml(role)}</div>
+                  ${engineBadge(r.engine)}
                 </div>
                 ${innerHtml}
+                ${r.engine === 'gemini' ? `<div class="specialist-analysis">${formatMarkdown(r.analysis)}</div>` : ''}
               </div>
             </div>
           `;
@@ -730,6 +732,7 @@
               <div class="specialist-header">
                 <span class="specialist-icon">${icon}</span>
                 <span>${escapeHtml(role)}</span>
+                ${engineBadge(r.engine)}
               </div>
               <div class="specialist-analysis">
                 ${body}
@@ -761,15 +764,16 @@
               <div class="directive-header">
                 <span class="title-icon">🏛️</span>
                 <span>Executive Consensus Directive</span>
+                ${engineBadge(data.synthesis_engine)}
               </div>
               ${actionsHtml}
             </div>
           `;
         } else {
-          synthesisHtml = `<div class="warroom-synthesis">${parsedMarkdown}</div>`;
+          synthesisHtml = `<div class="warroom-synthesis">${engineBadge(data.synthesis_engine)}${parsedMarkdown}</div>`;
         }
       } else {
-        synthesisHtml = `<div class="warroom-synthesis">${parsedMarkdown}</div>`;
+        synthesisHtml = `<div class="warroom-synthesis">${engineBadge(data.synthesis_engine)}${parsedMarkdown}</div>`;
       }
     }
 
@@ -905,7 +909,7 @@
         </table>
       </div>
       <div class="scenario-recommendation" style="margin-top:1rem;">
-        <strong>🏆 Recommended Path:</strong> ${escapeHtml(data.recommended_scenario || 'N/A')}<br>
+        <strong>🏆 Recommended Path:</strong> ${escapeHtml(data.recommended_scenario || 'N/A')} ${engineBadge(data.engine)}<br>
         <span style="font-size:0.78rem;color:var(--text2);margin-top:4px;display:block;">${escapeHtml(data.recommendation_rationale || '')}</span>
       </div>
     `;
@@ -983,7 +987,7 @@
       ` : ''}
 
       <div class="warroom-synthesis">
-        <h4 style="font-size:0.9rem; font-weight:700; margin-bottom:0.6rem;">📋 Executive Narrative Summary</h4>
+        <h4 style="font-size:0.9rem; font-weight:700; margin-bottom:0.6rem;">📋 Executive Narrative Summary ${engineBadge(data.engine)}</h4>
         ${narrativeHtml}
       </div>
     `;
@@ -1297,7 +1301,7 @@
     scrollToBottom();
   }
 
-  function appendAgentMessage(text, steps = [], toolsCalled = []) {
+  function appendAgentMessage(text, steps = [], toolsCalled = [], badgeHtml = '') {
     let reasoningHtml = '';
     if (steps && steps.length > 0) {
       const toolSteps = steps.filter((s) => s.type === 'tool_call' || s.type === 'tool_result');
@@ -1340,6 +1344,7 @@
     const formattedAnswer = formatMarkdown(text);
     const htmlContent = `
       <div class="msg-content">
+        ${badgeHtml}
         ${reasoningHtml}
         <div class="msg-body">${formattedAnswer}</div>
       </div>
@@ -1440,6 +1445,13 @@
     if (tab6Messages && tab6Messages.parentElement) {
       tab6Messages.parentElement.scrollTop = tab6Messages.parentElement.scrollHeight;
     }
+  }
+
+  // Says who wrote the text on screen. Anything not marked "gemini" is rule-based.
+  function engineBadge(engine) {
+    return engine === 'gemini'
+      ? '<span class="engine-badge engine-gemini">Gemini</span>'
+      : '<span class="engine-badge engine-rules">Rule-based answer</span>';
   }
 
   function escapeHtml(str) {

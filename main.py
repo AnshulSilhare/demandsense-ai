@@ -52,6 +52,7 @@ from src.forecasting.auto_selector import ModelAutoSelector
 from src.business_impact import OperationsImpactCalculator
 from src.llm_agent import LLMPrescriptiveAgent
 from src.agent_harness import AgentHarness
+from src.gemini_client import ENGINE_RULES, get_api_key, get_model_name
 from src.agent_tools import tools
 from src.agent_warroom import MultiAgentWarRoom
 from src.pdf_exporter import generate_executive_pdf_report
@@ -558,8 +559,8 @@ async def startup():
         except Exception as e:
             logger.warning(f"Failed to load precomputed forecast cache: {e}")
 
-    if os.environ.get("GEMINI_API_KEY"):
-        logger.info("GEMINI_API_KEY detected — Gemini LLM active")
+    if get_api_key():
+        logger.info(f"GEMINI_API_KEY is set. Gemini will be tried first with model {get_model_name()}.")
     else:
         logger.info("GEMINI_API_KEY not set — using offline rule-based AI engine")
     logger.info("DemandSense AI startup complete — event loop ready.")
@@ -652,7 +653,8 @@ async def get_forecast(
         
         if include_llm_flag:
             try:
-                llm_report = agent.generate_prescriptive_report(
+                llm_report = await asyncio.to_thread(
+                    agent.generate_prescriptive_report,
                     impact_data, base["forecast_res"]["winning_model_name"],
                     float(base["forecast_res"]["winning_metrics"]["mape"])
                 )
@@ -675,7 +677,10 @@ async def get_forecast(
             "data_summary": base["data_summary"]
         }
 
-        _set_cached_forecast(ck, result)
+        # If Gemini has a key but failed this time, do not keep the rule-based text for 24 hours.
+        gemini_failed = llm_report.get("engine") == ENGINE_RULES and get_api_key()
+        if not gemini_failed:
+            _set_cached_forecast(ck, result)
         return result
     except Exception as e:
         import traceback
@@ -1195,7 +1200,8 @@ async def agent_brief_endpoint(request: Request):
             "watch_skus": watch_skus,
             "healthy_count": len(healthy_skus),
             "total_risk_inr": total_risk_inr,
-            "upcoming_festivals_count": len(festivals)
+            "upcoming_festivals_count": len(festivals),
+            "engine": ENGINE_RULES
         })
     except Exception as e:
         logger.error(f"[API Agent Brief] Error generating brief: {e}")
@@ -1329,6 +1335,7 @@ async def agent_scenarios_endpoint(request: Request):
             "scenarios": results,
             "recommended_scenario": best_scenario,
             "recommendation_rationale": f"{best_scenario} provides the optimal balance of demand coverage and risk mitigation for this SKU.",
+            "engine": ENGINE_RULES,
         })
     except Exception as e:
         logger.error(f"[API Scenarios] Error: {e}")

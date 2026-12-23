@@ -430,7 +430,7 @@ Create a `.env` file in the root directory:
 ```bash
 GEMINI_API_KEY="your-google-gemini-api-key-here"
 ```
-*(Note: If no API key is supplied, DemandSense AI automatically activates its 100% offline rule-based heuristic expert engine).*
+*(Note: If no API key is supplied, DemandSense AI automatically activates its 100% offline rule-based heuristic expert engine. Every answer on screen is labelled `Gemini` or `Rule-based answer`. Set `GEMINI_MODEL` to use a model other than `gemini-3.6-flash`.)*
 
 ### 3. Launch the Application
 
@@ -500,6 +500,7 @@ demand_forecasting_engine/
 │   ├── feature_engine.py           # Indian seasonality & 55-feature pipeline
 │   ├── data_generator.py           # Synthetic Indian FMCG time-series engine
 │   ├── business_impact.py          # Safety Stock, ROP, DOS & Rupee Risk calculator
+│   ├── gemini_client.py            # Shared Gemini access (google-genai library)
 │   ├── llm_agent.py                # Prescriptive reasoning agent (Gemini + Offline fallback)
 │   ├── agent_harness.py            # ReAct agent loop & dynamic tool registry
 │   ├── agent_tools.py              # Function calling tool definitions

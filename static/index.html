@@ -19,7 +19,7 @@
 <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
 
 <!-- App CSS -->
-<link rel="stylesheet" href="/static/css/styles.css?v=3.1.4">
+<link rel="stylesheet" href="/static/css/styles.css?v=3.1.5">
 
 <!-- FOUC prevention: apply saved theme before paint -->
 <script>
@@ -678,6 +678,7 @@ if(localStorage.getItem('ds-theme')==='dark'||(!localStorage.getItem('ds-theme')
     <div class="alert-banner" id="alertBanner"></div>
 
     <!-- 4 AI Action Cards -->
+    <div class="mb-16"><span id="summaryEngineBadge" class="engine-badge engine-rules" hidden></span></div>
     <div class="ai-cards-grid" id="aiCardsGrid">
       <div class="card ai-card" id="aiCard0"><div class="loading-spinner"></div></div>
       <div class="card ai-card" id="aiCard1"><div class="loading-spinner"></div></div>
@@ -956,12 +957,12 @@ if(localStorage.getItem('ds-theme')==='dark'||(!localStorage.getItem('ds-theme')
 </aside>
 
 <!-- App Scripts (load order: theme → drawer → guide → chart builders → app controller) -->
-<script src="/static/js/chartTheme.js?v=3.1.4"></script>
-<script src="/static/js/detailDrawer.js?v=3.1.4"></script>
-<script src="/static/js/walkthroughGuide.js?v=3.1.4"></script>
-<script src="/static/js/charts.js?v=3.1.4"></script>
-<script src="/static/js/agentChat.js?v=3.1.4"></script>
-<script src="/static/js/app.js?v=3.1.4"></script>
+<script src="/static/js/chartTheme.js?v=3.1.5"></script>
+<script src="/static/js/detailDrawer.js?v=3.1.5"></script>
+<script src="/static/js/walkthroughGuide.js?v=3.1.5"></script>
+<script src="/static/js/charts.js?v=3.1.5"></script>
+<script src="/static/js/agentChat.js?v=3.1.5"></script>
+<script src="/static/js/app.js?v=3.1.5"></script>
 
 <script>
 window.addEventListener('message', function(e) {

@@ -7,6 +7,7 @@ Author: Anshul Silhare
 """
 
 import io
+from xml.sax.saxutils import escape
 from datetime import datetime
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
@@ -187,6 +188,10 @@ def generate_executive_pdf_bytes(sku_info: dict, region_name: str, impact_data: 
     story.append(Spacer(1, 10))
 
     # 4. LLM PRESCRIPTIVE ANALYSIS SECTIONS
+    # Gemini text may contain & or <, which would break the PDF markup.
+    llm_report = {k: escape(v) if isinstance(v, str) else v for k, v in llm_report.items()}
+    written_by = "Gemini" if llm_report.get("engine") == "gemini" else "Rule-based answer"
+    story.append(Paragraph(f"Text below written by: <b>{written_by}</b>", body_style))
     story.append(Paragraph("📋 EXECUTIVE SUMMARY", section_heading))
     story.append(Paragraph(llm_report.get('executive_summary', 'N/A'), body_style))
     story.append(Spacer(1, 6))

@@ -90,8 +90,8 @@
     },
   };
 
-  function _qs() {
-    const incLlm = state.activeTab === 'tab5' ? 'true' : 'false';
+  function _qs(withSummary = state.activeTab === 'tab5') {
+    const incLlm = withSummary ? 'true' : 'false';
     return `sku=${state.sku}&region=${state.region}&lead_time=${state.leadTime}&service_level=${state.serviceLevel}&stock=${state.stock}&include_llm=${incLlm}&_t=${Date.now()}`;
   }
 
@@ -1611,11 +1611,32 @@ let _forecastRetryCount = 0;
   }
 
   // ═══ TAB 5: AI PRESCRIPTIVE CONTROL ROOM ═══
+  async function loadSummary(d) {
+    if (d.summaryLoading) return;
+    d.summaryLoading = true;
+    for (let i = 0; i < 4; i++) el(`aiCard${i}`).innerHTML = '<div class="loading-spinner"></div>';
+    if (el('summaryEngineBadge')) el('summaryEngineBadge').hidden = true;
+    try {
+      const fresh = await API.get(`/api/forecast?${_qs(true)}`);
+      d.llm_report = fresh.llm_report;
+    } catch (e) {
+      console.warn('Summary fetch failed:', e);
+    }
+    d.summaryLoading = false;
+    d.summaryFailed = !d.llm_report?.engine; // then show the saved rule-based text
+    // Skip if the user changed product or settings while waiting
+    if (state.forecastData === d) renderTab5();
+  }
+
   function renderTab5() {
     const d = state.forecastData;
     if (!d) return;
 
     const impact = d.impact_data || {};
+    // The first page load skips the summary, so ask for it when this tab opens.
+    const summaryPending = !d.llm_report?.engine && !d.summaryFailed;
+    if (summaryPending) loadSummary(d);
+
     const llm = d.llm_report || {};
     const statusStr = impact.po_trigger_status || 'STABLE';
     const priority = llm.priority_level || 'INFO';
@@ -1650,6 +1671,14 @@ let _forecastRetryCount = 0;
       el('modelProvenanceBadge').innerHTML = `🏆 Model Provenance: <strong>${wm}</strong> (Backtest MAPE: ${wmape}%)`;
     }
 
+    // Who wrote the four cards below
+    if (el('summaryEngineBadge') && !summaryPending) {
+      const byGemini = llm.engine === 'gemini';
+      el('summaryEngineBadge').hidden = !llm.executive_summary;
+      el('summaryEngineBadge').className = `engine-badge ${byGemini ? 'engine-gemini' : 'engine-rules'}`;
+      el('summaryEngineBadge').textContent = byGemini ? 'Gemini' : 'Rule-based answer';
+    }
+
     // AI Action Cards
     const cards = [
       { chip: 'AI', chipColor: 'indigo', label: 'Executive Summary', text: llm.executive_summary, icon: '📊' },
@@ -1658,7 +1687,7 @@ let _forecastRetryCount = 0;
       { chip: 'ML', chipColor: 'teal', label: 'AI Model Selection Rationale', text: llm.model_rationale, icon: '🧠' },
     ];
 
-    cards.forEach((card, i) => {
+    if (!summaryPending) cards.forEach((card, i) => {
       const bullets = textToBullets(card.text || 'No data available.', card.icon);
       el(`aiCard${i}`).innerHTML = `
         <div class="kpi-icon-chip ${card.chipColor}">${card.chip}</div>
@@ -1692,6 +1721,7 @@ let _forecastRetryCount = 0;
     el('rawBrief').textContent = `DEMANDSENSE AI — EXECUTIVE PROCUREMENT BRIEF
 Generated for SKU: ${skuName} (${state.sku})
 Region: ${state.region === 'ALL' ? 'National Aggregation' : state.region}
+Written by: ${llm.engine === 'gemini' ? 'Gemini' : 'Rule-based answer'}
 
 EXECUTIVE SUMMARY:
 ${llm.executive_summary || 'N/A'}
@@ -1715,7 +1745,7 @@ ${llm.model_rationale || 'N/A'}`;
       if (/recommend|order|procure|action|should|must/.test(lower)) icon = '✅';
       else if (/risk|warn|critical|stockout|loss|danger/.test(lower)) icon = '⚠️';
       else if (/₹|revenue|cost|margin|profit|lakh|crore/.test(lower)) icon = '💰';
-      return `<li><span style="flex-shrink:0">${icon}</span><span>${s.trim()}</span></li>`;
+      return `<li><span style="flex-shrink:0">${icon}</span><span>${s.trim().replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span></li>`;
     }).join('');
   }
 

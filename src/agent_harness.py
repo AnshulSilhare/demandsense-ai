@@ -7,8 +7,7 @@ Intelligent Offline Fallback that executes tools and formats answers.
 Author: Anshul Silhare
 """
 
-import os
-import sys
+import asyncio
 import json
 import re
 import logging
@@ -21,7 +20,13 @@ try:
 except ImportError:
     pass
 
+from src import gemini_client
+from src.gemini_client import ENGINE_GEMINI, ENGINE_RULES
+
 logger = logging.getLogger("demandsense.agent")
+
+CHAT_TIMEOUT_SECONDS = 80   # whole answer, including all tool calls
+MEMORY_TURNS = 6            # earlier questions and answers sent to Gemini
 
 SYSTEM_PROMPT = """You are DemandSense AI, an expert autonomous supply chain agent for Indian FMCG enterprise operations.
 You are assisting operations managers, demand planners, and supply chain directors.
@@ -100,20 +105,16 @@ class AgentHarness:
     def __init__(self, tools: ToolRegistry, api_key: str = None, max_steps: int = 8):
         self.tools = tools
         self.max_steps = max_steps
-        self.api_key = api_key or os.environ.get("GEMINI_API_KEY")
-        self.use_gemini = False
-        self.model = None
-        self._memory = []
-        self._sessions = {}  # session_id -> {"active_sku": str, "history": list}
-
-        self._try_init_gemini()
+        self._explicit_key = api_key
+        self._sessions = {}  # session_id -> {"active_sku": str, "history": list, "chat": list}
 
     def get_session(self, session_id: str = "default") -> dict:
         """Get or initialize conversation session memory."""
         if session_id not in self._sessions:
             self._sessions[session_id] = {
                 "active_sku": "SKU001",
-                "history": []
+                "history": [],
+                "chat": [],  # (question, answer) pairs given to Gemini as memory
             }
         return self._sessions[session_id]
 
@@ -160,53 +161,6 @@ class AgentHarness:
 
         return None, None
 
-    def _try_init_gemini(self):
-        """Attempt to initialize Gemini if key is present."""
-        key = self.api_key or os.environ.get("GEMINI_API_KEY")
-        if not key:
-            self.use_gemini = False
-            return
-
-        try:
-            import google.generativeai as genai
-            genai.configure(api_key=key)
-
-            model_name = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
-            declarations = self._build_function_declarations()
-
-            self.model = genai.GenerativeModel(
-                model_name=model_name,
-                system_instruction=SYSTEM_PROMPT,
-                tools=declarations
-            )
-            self.use_gemini = True
-            self.api_key = key
-            logger.info(f"[Agent Harness] Live Gemini AI initialized ({model_name}).")
-        except Exception as e:
-            logger.warning(f"[Agent Harness] Gemini init failed: {e}. Using intelligent offline engine.")
-            self.use_gemini = False
-
-    def _build_function_declarations(self) -> list:
-        """Convert tool schemas to Gemini FunctionDeclarations."""
-        try:
-            import google.generativeai as genai
-            declarations = []
-            for schema in self.tools.get_tool_schemas():
-                decl_kwargs = {
-                    "name": schema["name"],
-                    "description": schema["description"]
-                }
-                if "parameters" in schema:
-                    decl_kwargs["parameters"] = schema["parameters"]
-                decl = genai.protos.FunctionDeclaration(**decl_kwargs)
-                declarations.append(decl)
-
-            if not declarations:
-                return None
-            return [genai.protos.Tool(function_declarations=declarations)]
-        except Exception:
-            return None
-
     async def run(self, user_query: str, session_context: dict = None, session_id: str = "default") -> dict:
         """Run agent with Gemini ReAct loop, fallback to intelligent offline engine."""
         sess = self.get_session(session_id)
@@ -218,99 +172,45 @@ class AgentHarness:
         if "sku_id" not in session_context or detected_sku:
             session_context["sku_id"] = sess["active_sku"]
 
-        if not self.use_gemini and os.environ.get("GEMINI_API_KEY"):
-            self._try_init_gemini()
-
-        if self.use_gemini:
+        api_key = gemini_client.get_api_key(self._explicit_key)
+        if api_key:
             try:
-                res = await self._run_gemini_agent(user_query, session_context)
+                res = await asyncio.wait_for(
+                    self._run_gemini_agent(api_key, user_query, session_context, sess),
+                    timeout=CHAT_TIMEOUT_SECONDS,
+                )
                 res["active_sku"] = sess["active_sku"]
-                self._record_history(session_id, user_query, sess["active_sku"], "gemini", res.get("answer", "")[:100])
+                self._record_history(session_id, user_query, sess["active_sku"], "gemini", res["answer"][:100])
                 return res
             except Exception as e:
-                logger.error(f"[Agent Harness] Gemini runtime error: {e}. Falling back to offline.")
-                return self._run_offline_agent(user_query, session_context, session_id=session_id)
-        else:
-            return self._run_offline_agent(user_query, session_context, session_id=session_id)
+                logger.error(f"[Agent Harness] Gemini not used: {gemini_client.describe_error(e, api_key)}. Giving a rule-based answer.")
 
-    async def _run_gemini_agent(self, user_query: str, session_context: dict = None) -> dict:
-        import google.generativeai as genai
+        res = self._run_offline_agent(user_query, session_context, session_id=session_id)
+        res["engine"] = ENGINE_RULES
+        return res
 
-        tools_called = []
-        steps = []
-
-        context_prompt = ""
-        if session_context:
-            context_prompt = f"[System Context: Active SKU={session_context.get('sku_id','SKU001')}, Region={session_context.get('region','ALL')}, Stock={session_context.get('current_stock',1500)} units, Lead Time={session_context.get('lead_time',7)} days]\n\n"
-
-        chat = self.model.start_chat(history=self._memory)
-        response = chat.send_message(context_prompt + user_query)
-
-        for step_num in range(self.max_steps):
-            if not response.candidates or not response.candidates[0].content.parts:
-                break
-
-            candidate = response.candidates[0]
-            function_responses = []
-            text_answer = None
-
-            for part in candidate.content.parts:
-                if hasattr(part, 'function_call') and part.function_call.name:
-                    fn = part.function_call
-                    name = fn.name
-                    args = dict(fn.args) if fn.args else {}
-
-                    for k, v in args.items():
-                        if isinstance(v, float) and v == int(v):
-                            args[k] = int(v)
-
-                    tools_called.append(name)
-                    steps.append({"type": "tool_call", "tool": name, "args": args})
-
-                    result_str = self.tools.call(name, args)
-                    if len(result_str) > 3000:
-                        result_str = result_str[:3000] + "... [truncated]"
-
-                    steps.append({"type": "tool_result", "tool": name, "result": result_str})
-
-                    func_response = genai.protos.Part(
-                        function_response=genai.protos.FunctionResponse(
-                            name=name,
-                            response={"result": result_str}
-                        )
-                    )
-                    function_responses.append(func_response)
-                elif hasattr(part, 'text') and part.text:
-                    text_answer = part.text
-
-            if text_answer:
-                self._memory = chat.history
-                return {
-                    "answer": text_answer,
-                    "steps": steps,
-                    "tools_called": tools_called
-                }
-
-            if function_responses:
-                content = genai.protos.Content(parts=function_responses)
-                response = chat.send_message(content)
-            else:
-                break
-
-        try:
-            summary_response = chat.send_message("Please summarize the findings so far into actionable points.")
-            self._memory = chat.history
-            return {
-                "answer": summary_response.text,
-                "steps": steps,
-                "tools_called": tools_called
-            }
-        except Exception:
-            return {
-                "answer": "Analysis complete based on tool execution.",
-                "steps": steps,
-                "tools_called": tools_called
-            }
+    async def _run_gemini_agent(self, api_key: str, user_query: str, session_context: dict, sess: dict) -> dict:
+        context_prompt = (
+            f"[System Context: Active SKU={session_context.get('sku_id', 'SKU001')}, "
+            f"Region={session_context.get('region', 'ALL')}, "
+            f"Stock={session_context.get('current_stock', 1500)} units, "
+            f"Lead Time={session_context.get('lead_time', 7)} days]\n\n"
+        )
+        result = await gemini_client.run_with_tools(
+            api_key=api_key,
+            system_prompt=SYSTEM_PROMPT,
+            message=context_prompt + user_query,
+            registry=self.tools,
+            history=sess["chat"],
+            max_steps=self.max_steps,
+        )
+        sess["chat"] = (sess["chat"] + [(user_query, result["text"])])[-MEMORY_TURNS:]
+        return {
+            "answer": result["text"],
+            "steps": result["steps"],
+            "tools_called": result["tools_called"],
+            "engine": ENGINE_GEMINI,
+        }
 
     def _run_offline_agent(self, user_query: str, session_context: dict = None, session_id: str = "default") -> dict:
         session_context = session_context or {}
@@ -625,7 +525,6 @@ class AgentHarness:
         return {"answer": answer, "steps": steps, "tools_called": tools_called, "active_sku": target_sku}
 
     def reset_memory(self, session_id: Optional[str] = None):
-        self._memory = []
         if session_id and session_id in self._sessions:
             del self._sessions[session_id]
         else:

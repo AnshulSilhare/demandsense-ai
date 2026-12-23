@@ -12,29 +12,31 @@ Features:
 Author: Anshul Silhare
 """
 
-import os
-import json
-import numpy as np
-import pandas as pd
+import logging
+from typing import Literal
+
+from pydantic import BaseModel
+
+from src import gemini_client
+from src.gemini_client import ENGINE_GEMINI, ENGINE_RULES
+
+logger = logging.getLogger("demandsense.summary")
+
+
+class PrescriptiveReport(BaseModel):
+    """The shape Gemini must return."""
+    priority_level: Literal["CRITICAL", "WARNING", "INFO"]
+    executive_summary: str
+    recommended_action: str
+    financial_risk_narrative: str
+    model_rationale: str
 
 
 class LLMPrescriptiveAgent:
     """LLM reasoning agent for demand forecasting and inventory action plans."""
 
     def __init__(self, api_key: str = None):
-        self.api_key = api_key or os.environ.get("GEMINI_API_KEY")
-        self.use_gemini = False
-
-        if self.api_key:
-            try:
-                import google.generativeai as genai
-                genai.configure(api_key=self.api_key)
-                model_name = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
-                self.model = genai.GenerativeModel(model_name)
-                self.use_gemini = True
-                print(f"[LLM Agent] Live Google Gemini model initialized ({model_name}).")
-            except Exception as e:
-                print(f"[LLM Agent] Gemini API initialization failed: {e}. Falling back to Rule Engine.")
+        self.api_key = gemini_client.get_api_key(api_key)
 
     def generate_prescriptive_report(self, impact_dict: dict, winning_model_name: str, mape: float) -> dict:
         """
@@ -52,15 +54,16 @@ class LLMPrescriptiveAgent:
               - financial_risk_narrative
               - model_rationale
               - priority_level ('CRITICAL', 'WARNING', 'INFO')
+              - engine ('gemini' or 'rule_based')
         """
-        if self.use_gemini:
+        if self.api_key:
             try:
-                return self._call_gemini_api(impact_dict, winning_model_name, mape)
+                report = self._call_gemini_api(impact_dict, winning_model_name, mape)
+                report["engine"] = ENGINE_GEMINI
+                return report
             except Exception as e:
-                print(f"[LLM Agent] Gemini call failed ({e}). Using offline engine.")
-                return self._generate_rule_based_report(impact_dict, winning_model_name, mape)
-        else:
-            return self._generate_rule_based_report(impact_dict, winning_model_name, mape)
+                logger.error(f"[Summary Writer] Gemini not used: {gemini_client.describe_error(e, self.api_key)}. Writing the rule-based summary.")
+        return self._generate_rule_based_report(impact_dict, winning_model_name, mape)
 
     def _call_gemini_api(self, impact_dict: dict, winning_model_name: str, mape: float) -> dict:
         """Call Gemini API with structured prompt."""
@@ -96,18 +99,9 @@ Generate a concise, high-impact executive summary report in JSON format with the
 4. "financial_risk_narrative": Quantified rupee impact comparing stockout risk vs holding cost.
 5. "model_rationale": 1-2 sentences explaining why {winning_model_name} was selected.
 
-Return ONLY valid JSON.
+Write plain text inside each value, with no markdown.
 """
-        response = self.model.generate_content(prompt)
-        text = response.text.strip()
-
-        # Clean JSON formatting backticks if present
-        if text.startswith("```json"):
-            text = text[7:]
-        if text.endswith("```"):
-            text = text[:-3]
-
-        return json.loads(text.strip())
+        return gemini_client.generate_json(self.api_key, prompt, PrescriptiveReport).model_dump()
 
     def _generate_rule_based_report(self, impact_dict: dict, winning_model_name: str, mape: float) -> dict:
         """Offline template engine guaranteeing 100% uptime without external API dependencies."""
@@ -177,4 +171,5 @@ Return ONLY valid JSON.
             "recommended_action": rec_action,
             "financial_risk_narrative": fin_narrative,
             "model_rationale": model_rat,
+            "engine": ENGINE_RULES,
         }

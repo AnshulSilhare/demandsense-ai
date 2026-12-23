@@ -12,13 +12,27 @@ Architecture:
 Author: Anshul Silhare
 """
 
-import os
+import asyncio
 import json
 import logging
 import re
 from typing import Optional
 
+from src import gemini_client
+from src.gemini_client import ENGINE_GEMINI, ENGINE_RULES
+
 logger = logging.getLogger("demandsense.warroom")
+
+SPECIALIST_TIMEOUT_SECONDS = 50
+SYNTHESIS_TIMEOUT_SECONDS = 30
+
+SYNTHESIS_PROMPT = """You are the Executive Synthesizer in a cross-functional supply chain decision review.
+Combine the three specialist reports into one plan. Use only numbers found in the reports or metrics.
+Where a report and the calculated metrics disagree, use the calculated metrics.
+Reply with exactly three numbered lines and nothing else:
+1. **Procurement**: ...
+2. **Production Scheduling**: ...
+3. **Risk Mitigation**: ..."""
 
 SPECIALISTS = {
     "demand_planner": {
@@ -56,152 +70,83 @@ class MultiAgentWarRoom:
 
     def __init__(self, tools, api_key: Optional[str] = None):
         self.tools = tools
-        self.api_key = api_key or os.environ.get("GEMINI_API_KEY")
-        self.use_gemini = False
-        self._genai = None
-
-        if self.api_key:
-            try:
-                import google.generativeai as genai
-                self._genai = genai
-                genai.configure(api_key=self.api_key)
-                self.use_gemini = True
-                logger.info("[WarRoom] Gemini initialized for multi-agent collaboration.")
-            except Exception as e:
-                logger.warning(f"[WarRoom] Gemini init failed: {e}. Using offline engine.")
+        self._explicit_key = api_key
 
     async def analyze(self, query: str, session_context: dict = None) -> dict:
         session_context = session_context or {}
-        # Re-check key
-        if not self.use_gemini and os.environ.get("GEMINI_API_KEY"):
-            try:
-                import google.generativeai as genai
-                self.api_key = os.environ.get("GEMINI_API_KEY")
-                self._genai = genai
-                genai.configure(api_key=self.api_key)
-                self.use_gemini = True
-            except Exception:
-                pass
+        api_key = gemini_client.get_api_key(self._explicit_key)
 
-        specialist_reports = []
-        all_tools_called = []
-
-        for spec_id, spec in SPECIALISTS.items():
-            report = await self._run_specialist(spec_id, spec, query, session_context)
-            specialist_reports.append(report)
-            all_tools_called.extend(report.get("tools_called", []))
+        specialist_reports = await asyncio.gather(*[
+            self._run_specialist(spec_id, spec, query, session_context, api_key)
+            for spec_id, spec in SPECIALISTS.items()
+        ])
 
         synthesis = self._synthesize_reports(query, specialist_reports)
+        synthesis_engine = ENGINE_RULES
+        # If no specialist reached Gemini, the summary call would fail as well.
+        if any(r["engine"] == ENGINE_GEMINI for r in specialist_reports):
+            try:
+                synthesis = await asyncio.wait_for(
+                    self._synthesize_with_gemini(api_key, query, specialist_reports),
+                    timeout=SYNTHESIS_TIMEOUT_SECONDS,
+                )
+                synthesis_engine = ENGINE_GEMINI
+            except Exception as e:
+                logger.error(f"[WarRoom] Summary: Gemini not used: {gemini_client.describe_error(e, api_key)}. Using the rule-based summary.")
 
+        engines = {r["engine"] for r in specialist_reports} | {synthesis_engine}
         return {
             "query": query,
             "specialist_reports": specialist_reports,
             "synthesis": synthesis,
-            "tools_called": list(set(all_tools_called)),
-            "mode": "gemini" if self.use_gemini else "offline",
+            "synthesis_engine": synthesis_engine,
+            "tools_called": sorted({t for r in specialist_reports for t in r["tools_called"]}),
+            "engine": engines.pop() if len(engines) == 1 else "mixed",
         }
 
-    async def _run_specialist(self, spec_id, spec, query, session_context=None) -> dict:
-        if self.use_gemini:
-            try:
-                return await self._run_gemini_specialist(spec_id, spec, query, session_context)
-            except Exception as e:
-                logger.error(f"[WarRoom] Specialist {spec_id} Gemini error: {e}. Using offline engine.")
-                return self._run_offline_specialist(spec_id, spec, query, session_context)
-        else:
-            return self._run_offline_specialist(spec_id, spec, query, session_context)
+    async def _run_specialist(self, spec_id, spec, query, session_context, api_key) -> dict:
+        # The rule-based report is always built: its metrics are the calculated
+        # figures on the card, whoever writes the text.
+        report = self._run_offline_specialist(spec_id, spec, query, session_context)
+        report["engine"] = ENGINE_RULES
+        if not api_key:
+            return report
+        try:
+            result = await asyncio.wait_for(
+                self._run_gemini_specialist(api_key, spec, query, session_context),
+                timeout=SPECIALIST_TIMEOUT_SECONDS,
+            )
+        except Exception as e:
+            logger.error(f"[WarRoom] {spec['role']}: Gemini not used: {gemini_client.describe_error(e, api_key)}. Using the rule-based report.")
+            return report
+        report.update(
+            analysis=result["text"],
+            steps=result["steps"],
+            tools_called=result["tools_called"],
+            engine=ENGINE_GEMINI,
+        )
+        return report
 
-    async def _run_gemini_specialist(self, spec_id, spec, query, session_context=None):
-        genai = self._genai
-        tools_called = []
-        steps = []
-
-        allowed_tools = spec["tools"]
-        declarations = []
-        for schema in self.tools.get_tool_schemas():
-            if schema["name"] in allowed_tools:
-                try:
-                    declarations.append(genai.protos.FunctionDeclaration(
-                        name=schema["name"],
-                        description=schema["description"],
-                        parameters=schema["parameters"],
-                    ))
-                except Exception:
-                    pass
-
-        gemini_tools = [genai.protos.Tool(function_declarations=declarations)] if declarations else None
-
-        model = genai.GenerativeModel(
-            model_name=os.environ.get("GEMINI_MODEL", "gemini-3.6-flash"),
-            system_instruction=spec["system_prompt"],
-            tools=gemini_tools,
+    async def _run_gemini_specialist(self, api_key, spec, query, session_context):
+        context = (
+            f"[Context: SKU={session_context.get('sku_id', 'SKU001')}, "
+            f"Stock={session_context.get('current_stock', 1500)} units] "
+        )
+        return await gemini_client.run_with_tools(
+            api_key=api_key,
+            system_prompt=spec["system_prompt"] + "\nUse your tools to get the numbers. Answer in at most 4 short bullet points.",
+            message=context + query,
+            registry=self.tools,
+            tool_names=spec["tools"],
+            max_steps=4,
         )
 
-        context = ""
-        if session_context:
-            context = f"[Context: SKU={session_context.get('sku_id','SKU001')}, Stock={session_context.get('current_stock',1500)} units] "
-
-        chat = model.start_chat()
-        response = chat.send_message(context + query)
-
-        for step_num in range(4):
-            if not response.candidates or not response.candidates[0].content.parts:
-                break
-            candidate = response.candidates[0]
-
-            function_responses = []
-            final_text = ""
-            has_text = False
-
-            for part in candidate.content.parts:
-                if hasattr(part, 'function_call') and part.function_call.name:
-                    fn = part.function_call
-                    tool_name = fn.name
-                    tool_args = dict(fn.args) if fn.args else {}
-                    for k, v in tool_args.items():
-                        if isinstance(v, float) and v == int(v):
-                            tool_args[k] = int(v)
-
-                    tools_called.append(tool_name)
-                    steps.append({"type": "tool_call", "tool": tool_name, "args": tool_args})
-
-                    result_str = self.tools.call(tool_name, tool_args)
-                    if len(result_str) > 2000:
-                        result_str = result_str[:2000] + "..."
-
-                    steps.append({"type": "tool_result", "tool": tool_name, "result": result_str})
-
-                    function_responses.append(
-                        genai.protos.Part(function_response=genai.protos.FunctionResponse(
-                            name=tool_name, response={"result": result_str}
-                        ))
-                    )
-                elif hasattr(part, 'text') and part.text:
-                    has_text = True
-                    final_text += part.text
-
-            if function_responses:
-                response = chat.send_message(genai.protos.Content(parts=function_responses))
-                continue
-
-            if has_text:
-                return {
-                    "specialist_id": spec_id,
-                    "role": spec["role"],
-                    "icon": spec["icon"],
-                    "analysis": final_text,
-                    "steps": steps,
-                    "tools_called": tools_called,
-                }
-
-        return {
-            "specialist_id": spec_id,
-            "role": spec["role"],
-            "icon": spec["icon"],
-            "analysis": "Analysis synthesized based on domain tool execution.",
-            "steps": steps,
-            "tools_called": tools_called,
-        }
+    async def _synthesize_with_gemini(self, api_key, query, reports) -> str:
+        evidence = "\n\n".join(
+            f"## {r['role']}\n{r['analysis']}\nCalculated metrics: {json.dumps(r.get('metrics', {}), ensure_ascii=False)}"
+            for r in reports
+        )
+        return await gemini_client.generate_text(api_key, SYNTHESIS_PROMPT, f"Question: {query}\n\n{evidence}")
 
     def _run_offline_specialist(self, spec_id, spec, query, session_context=None):
         session_context = session_context or {}

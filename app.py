@@ -2322,6 +2322,8 @@ with tab5:
 </div>
 </div>""", unsafe_allow_html=True)
 
+    st.caption("Written by: " + ("Gemini" if llm_report.get("engine") == "gemini" else "Rule-based answer"))
+
     exec_summary = llm_report.get("executive_summary", "N/A")
     fin_risk = llm_report.get("financial_risk_narrative", llm_report.get("financial_risk", "N/A"))
     proc_action = llm_report.get("recommended_action", llm_report.get("procurement_directive", "N/A"))
