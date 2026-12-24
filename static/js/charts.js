@@ -37,203 +37,76 @@ const Charts = (() => {
     return v.toFixed?.(1) ?? String(v);
   }
 
-  // ═══ 1. HERO CHART (Historical + Forecast with dataZoom) ═══
-  function heroChart(containerId, history, forecast, impactData, festivals, festivalFilter) {
+  // ═══ 1. DAILY SALES AND FORECAST ═══
+  // The range is drawn as an invisible line at the low end plus a filled gap up to the high end.
+  function heroChart(containerId, history, forecast, showRange) {
     const c = _c();
-    const histDates = history.map(d => d.date);
-    const histUnits = history.map(d => d.units_sold);
-    const histRolling = history.map(d => d.rolling_7d);
-    const fcDates = forecast.map(d => d.date);
-    const fcUnits = forecast.map(d => d.predicted_units);
-    const allDates = [...histDates, ...fcDates];
+    const phone = _isMobile();
+    const gap = new Array(history.length).fill(null);
+    const dates = [...history.map(d => d.date), ...forecast.map(d => d.date)];
+    const units = v => Math.round(v).toLocaleString('en-IN');
+    const day = iso => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
-    const series = [
-      // Historical raw demand (area)
-      {
-        name: 'Raw Daily Demand', type: 'line', symbol: 'none',
-        data: histUnits, xAxisIndex: 0,
-        areaStyle: { color: _isDark() ? 'rgba(255,255,255,.04)' : 'rgba(154,163,184,0.06)' },
-        lineStyle: { color: c.text3, width: 1 },
-        itemStyle: { color: c.text3 },
-        opacity: festivalFilter ? 0.3 : 0.7,
-        z: 1,
-      },
-      // 7d rolling average
-      {
-        name: '7-Day Rolling Avg', type: 'line', symbol: 'none', smooth: true,
-        data: histRolling, xAxisIndex: 0,
-        lineStyle: { color: c.text2, width: 1.5, type: 'dashed' },
-        itemStyle: { color: c.text2 },
-        z: 2,
-      },
-    ];
+    const series = [{
+      name: 'Past sales', type: 'line', symbol: 'none', data: history.map(d => d.units_sold),
+      lineStyle: { color: c.past, width: 1.6 }, itemStyle: { color: c.past }, z: 2,
+    }];
 
-    // Confidence band
-    if (forecast.length && forecast[0].upper_bound != null) {
-      const upperData = new Array(histDates.length).fill(null).concat(forecast.map(d => d.upper_bound));
-      const lowerData = new Array(histDates.length).fill(null).concat(forecast.map(d => d.lower_bound));
+    if (showRange) {
+      const hidden = { type: 'line', symbol: 'none', stack: 'range', lineStyle: { opacity: 0 }, silent: true, z: 1 };
+      series.push({ ...hidden, name: 'Low', data: [...gap, ...forecast.map(d => d.lower_bound)] });
       series.push({
-        name: '95% Confidence', type: 'line', symbol: 'none',
-        data: upperData,
-        lineStyle: { width: 0, opacity: 0 },
-        areaStyle: { opacity: 0 },
-        stack: 'ci', z: 3,
-      });
-      series.push({
-        name: 'CI Lower', type: 'line', symbol: 'none',
-        data: lowerData,
-        lineStyle: { width: 0, opacity: 0 },
-        areaStyle: { color: 'rgba(110,86,207,0.12)', opacity: 1 },
-        stack: 'ci', z: 3, showInLegend: false,
+        ...hidden, name: 'High', data: [...gap, ...forecast.map(d => d.upper_bound - d.lower_bound)],
+        areaStyle: { color: c.accent, opacity: 0.18 },
       });
     }
 
-    // Forecast line
-    const forecastData = new Array(histDates.length).fill(null).concat(fcUnits);
     series.push({
-      name: '30-Day Forecast', type: 'line', smooth: true,
-      data: forecastData, symbolSize: 4,
-      lineStyle: { color: c.accent, width: 2.5 },
-      itemStyle: { color: c.accent },
-      areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
-        colorStops: [{ offset: 0, color: c.accent + '18' }, { offset: 1, color: c.accent + '02' }]
-      }},
-      z: 5,
+      name: 'Forecast', type: 'line', symbol: 'none', data: [...gap, ...forecast.map(d => d.predicted_units)],
+      lineStyle: { color: c.accent, width: 2.4 }, itemStyle: { color: c.accent }, z: 3,
+      markLine: {
+        silent: true, symbol: 'none',
+        data: [{ xAxis: forecast[0].date }],
+        lineStyle: { color: c.text2, type: 'dashed', width: 1 },
+        label: { formatter: 'Forecast starts', position: 'end', align: 'right', padding: [0, 0, 0, 0], fontSize: 13, fontWeight: 600, fontFamily: c.bodyFont, color: c.text },
+      },
     });
 
-    // markLine for ROP & SS
-    const markLines = [];
-    if (impactData) {
-      if (impactData.reorder_point_units) {
-        markLines.push({
-          yAxis: impactData.reorder_point_units, name: 'ROP',
-          lineStyle: { color: c.red, type: 'dashed', width: 1.5 },
-          label: { formatter: 'ROP: {c}', fontSize: 10, fontFamily: c.monoFont, color: c.red, position: 'insideEndTop' },
-        });
-      }
-      if (impactData.safety_stock_units) {
-        markLines.push({
-          yAxis: impactData.safety_stock_units, name: 'Safety Stock',
-          lineStyle: { color: c.amber, type: 'dotted', width: 1.5 },
-          label: { formatter: 'SS: {c}', fontSize: 10, fontFamily: c.monoFont, color: c.amber, position: 'insideEndTop' },
-        });
-      }
-    }
-
-    // Forecast start markLine
-    if (fcDates.length) {
-      markLines.push({
-        xAxis: fcDates[0], name: 'Forecast Start',
-        lineStyle: { color: c.accent, type: 'dashed', width: 1.5 },
-        label: { formatter: '◄ Forecast Start', fontSize: 10, fontFamily: c.monoFont, color: c.accent, position: 'insideEndTop' },
-      });
-    }
-
-    if (markLines.length) {
-      series[series.length - 1].markLine = {
-        silent: true, symbol: 'none',
-        data: markLines,
-      };
-    }
-
-    // Festival markArea overlays
-    if (festivals && festivals.length) {
-      const markAreaData = [];
-      festivals.forEach(f => {
-        if (f.dates && f.dates.length >= 2) {
-          markAreaData.push([
-            { xAxis: f.dates[0], itemStyle: { color: f.change_pct > 0 ? 'rgba(217,119,6,0.06)' : 'rgba(220,38,38,0.06)' } },
-            { xAxis: f.dates[1] }
-          ]);
-        }
-      });
-      if (markAreaData.length) {
-        series[series.length - 1].markArea = { silent: true, data: markAreaData };
-      }
-    }
-
-    const isMobile = _isMobile();
-
-    const option = {
-      tooltip: {
-        trigger: 'axis',
-        confine: true,
-        axisPointer: { type: 'cross', lineStyle: { color: c.border2 } },
-      },
-      legend: {
-        data: ['Raw Daily Demand', '7-Day Rolling Avg', '30-Day Forecast', '95% Confidence'],
-        bottom: 0,
-        itemWidth: isMobile ? 10 : 14,
-        itemHeight: isMobile ? 10 : 14,
-        itemGap: isMobile ? 8 : 16,
-        textStyle: { fontSize: isMobile ? 9 : 11, fontFamily: c.bodyFont },
-      },
-      toolbox: {
-        feature: {
-          brush: { type: ['lineX'], title: { lineX: 'Range Select' } },
-          dataZoom: { title: { zoom: 'Zoom', back: 'Reset' } },
-        },
-        right: isMobile ? 8 : 16, top: 4,
-      },
-      brush: { toolbox: ['lineX'], xAxisIndex: 0 },
-      dataZoom: [
-        { type: 'inside', xAxisIndex: 0, filterMode: 'none' },
-        { type: 'slider', xAxisIndex: 0, height: isMobile ? 18 : 22, bottom: isMobile ? 48 : 34, borderColor: c.border,
-          fillerColor: c.teal + '18', handleStyle: { color: c.teal },
-          dataBackground: { lineStyle: { color: c.text3 }, areaStyle: { color: c.border } },
-        },
-      ],
-      grid: { left: isMobile ? 42 : 56, right: isMobile ? 14 : 24, top: 24, bottom: isMobile ? 104 : 80, containLabel: false },
-      xAxis: {
-        type: 'category', data: allDates, boundaryGap: false,
-        axisLabel: { fontSize: isMobile ? 9 : 10, fontFamily: c.monoFont, color: c.text3,
-          formatter: v => { const d = new Date(v); return d.toLocaleDateString('en-IN', {month:'short', day:'numeric'}); }
-        },
-        axisLine: { lineStyle: { color: c.border } },
-        splitLine: { show: false },
-      },
-      yAxis: {
-        type: 'value',
-        axisLabel: { fontSize: isMobile ? 9 : 10, fontFamily: c.monoFont, color: c.text3, formatter: v => v >= 1000 ? (v/1000).toFixed(0)+'K' : v },
-        axisLine: { show: false },
-        splitLine: { lineStyle: { color: c.border, type: 'dashed' } },
-      },
-      series,
-      animationDuration: 800,
-      animationEasing: 'cubicOut',
-    };
+    const byDate = new Map([...history, ...forecast].map(d => [d.date, d]));
+    const firsts = dates.filter(d => d.endsWith('-01'));
+    const step = Math.max(1, Math.ceil(firsts.length / (phone ? 4 : 9)));
+    const ticks = new Set(firsts.filter((_, i) => (firsts.length - 1 - i) % step === 0));
+    const long = dates.length > 400;
 
     ChartTheme.init(containerId);
-    ChartTheme.setOption(containerId, option);
-
-    // Brush selection → open detail drawer with date range stats
-    const inst = ChartTheme.getInstance(containerId);
-    if (inst) {
-      inst.on('brushSelected', params => {
-        const brushed = params.batch?.[0];
-        if (!brushed || !brushed.selected?.[0]) return;
-        const indices = brushed.selected[0].dataIndex;
-        if (!indices.length) return;
-        const selDates = indices.map(i => allDates[i]);
-        const selValues = indices.map(i => histUnits[i]).filter(v => v != null);
-        if (!selValues.length) return;
-        const avg = (selValues.reduce((a,b) => a+b, 0) / selValues.length).toFixed(0);
-        const peak = Math.max(...selValues);
-        const min = Math.min(...selValues);
-        DetailDrawer.open('Date Range Analysis', `
-          <p style="color:var(--text3);font-family:var(--mono);font-size:.78rem;margin-bottom:.75rem">
-            ${selDates[0]} → ${selDates[selDates.length-1]} (${selDates.length} days)
-          </p>
-          ${DetailDrawer.buildMetricTable([
-            { label: 'Average Demand', value: Number(avg).toLocaleString(), unit: ' units' },
-            { label: 'Peak Demand', value: peak.toLocaleString(), unit: ' units', highlight: true },
-            { label: 'Minimum Demand', value: min.toLocaleString(), unit: ' units' },
-            { label: 'Range', value: (peak - min).toLocaleString(), unit: ' units' },
-            { label: 'Days Selected', value: selDates.length },
-          ])}
-        `);
-      });
-    }
+    ChartTheme.setOption(containerId, {
+      tooltip: {
+        trigger: 'axis', confine: true, axisPointer: { type: 'line', lineStyle: { color: c.text2, width: 1 } },
+        formatter: ps => {
+          const d = byDate.get(ps[0].axisValue);
+          if (d.units_sold != null) return `<b>${day(d.date)}</b><br>Sold ${units(d.units_sold)} units`;
+          return `<b>${day(d.date)}</b><br>Forecast ${units(d.predicted_units)} units`
+            + (showRange ? `<br>Likely range ${units(d.lower_bound)} to ${units(d.upper_bound)}` : '');
+        },
+      },
+      grid: { left: 0, right: phone ? 8 : 16, top: 32, bottom: 4, containLabel: true },
+      xAxis: {
+        type: 'category', data: dates, boundaryGap: false,
+        axisTick: { show: false }, axisLine: { lineStyle: { color: c.border } },
+        axisLabel: {
+          interval: (i, v) => ticks.has(v), hideOverlap: true, fontSize: 13, fontFamily: c.bodyFont, color: c.text2,
+          formatter: v => new Date(v).toLocaleDateString('en-IN', long ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' }),
+        },
+      },
+      yAxis: {
+        type: 'value', min: 0, splitNumber: 4, name: 'Units a day',
+        nameTextStyle: { align: 'left', fontSize: 13, fontFamily: c.bodyFont, color: c.text2 }, nameGap: 14,
+        axisLabel: { fontSize: 13, fontFamily: c.bodyFont, color: c.text2, formatter: units },
+        splitLine: { lineStyle: { color: c.border } },
+      },
+      series,
+      animation: false,
+    });
   }
 
   // ═══ 2. DECOMPOSITION (3 linked charts) ═══
@@ -241,50 +114,42 @@ const Charts = (() => {
     const c = _c();
 
     const baseOpts = (title, data, color, chartType, showSlider = false) => ({
-      grid: { left: 48, right: 16, top: 22, bottom: showSlider ? 28 : 16, containLabel: false },
-      title: { text: title, left: 4, top: 2, textStyle: { fontSize: 11, fontWeight: 600, color: c.text2, fontFamily: c.bodyFont } },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'line' } },
+      grid: { left: 0, right: 16, top: 32, bottom: 4, containLabel: true },
+      title: { text: title, left: 4, top: 2, textStyle: { fontSize: 13, fontWeight: 600, color: c.text, fontFamily: c.bodyFont } },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'line' }, valueFormatter: v => Math.round(v).toLocaleString('en-IN') },
       xAxis: {
         type: 'category', data: dates, boundaryGap: chartType === 'bar',
         axisLabel: {
           show: showSlider,
-          fontSize: 9, fontFamily: c.monoFont, color: c.text3,
+          fontSize: 12, fontFamily: c.bodyFont, color: c.text2,
           formatter: v => { const d = new Date(v); return d.toLocaleDateString('en-IN', {month:'short', day:'numeric'}); }
         },
         axisLine: { lineStyle: { color: c.border } },
         splitLine: { show: false },
       },
       yAxis: {
-        type: 'value', axisLabel: { fontSize: 9, fontFamily: c.monoFont, color: c.text3 },
+        type: 'value', axisLabel: { fontSize: 12, fontFamily: c.bodyFont, color: c.text2 },
         axisLine: { show: false }, splitLine: { lineStyle: { color: c.border, type: 'dashed' } },
       },
-      dataZoom: [
-        { type: 'inside', xAxisIndex: 0, filterMode: 'none' },
-        ...(showSlider ? [{
-          type: 'slider', xAxisIndex: 0, height: 14, bottom: 2, borderColor: c.border,
-          fillerColor: c.teal + '18', handleStyle: { color: c.teal },
-        }] : [])
-      ],
       series: [{
-        type: chartType || 'line', data, smooth: chartType !== 'bar', symbol: 'none',
+        type: chartType || 'line', data, symbol: 'none',
         lineStyle: chartType !== 'bar' ? { color, width: 2 } : undefined,
         itemStyle: { color },
-        areaStyle: chartType !== 'bar' ? { color: color + '12' } : undefined,
-      }],
-      animationDuration: 600,
+              }],
+      animation: false,
     });
 
     const trendOpts = baseOpts('Trend', trend, c.accent, 'line', false);
-    const seasonalOpts = baseOpts('Seasonality', seasonal, c.amber, 'line', false);
+    const seasonalOpts = baseOpts('Weekly pattern', seasonal, c.accent, 'line', false);
     seasonalOpts.series[0].markLine = {
       silent: true, symbol: 'none',
-      data: [{ yAxis: 0, lineStyle: { color: c.amber, type: 'dotted', width: 1 } }],
+      data: [{ yAxis: 0, lineStyle: { color: c.text2, type: 'dotted', width: 1 } }],
     };
 
-    const residualOpts = baseOpts('Residuals', residual, c.text3, 'bar', true);
+    const residualOpts = baseOpts('Not explained by either', residual, c.past, 'bar', true);
     residualOpts.series[0].markLine = {
       silent: true, symbol: 'none',
-      data: [{ yAxis: 0, lineStyle: { color: c.text3, type: 'dotted', width: 1 } }],
+      data: [{ yAxis: 0, lineStyle: { color: c.text2, type: 'dotted', width: 1 } }],
     };
 
     ChartTheme.init(trendId);
@@ -305,335 +170,41 @@ const Charts = (() => {
     }
   }
 
-  // ═══ 3. FESTIVAL IMPACT (Horizontal Bar / Lollipop) ═══
-  function festivalChart(containerId, festivals, onFestivalClick) {
-    const c = _c();
-    if (!festivals || !festivals.length) {
-      ChartTheme.init(containerId);
-      ChartTheme.setOption(containerId, { title: { text: 'No festival data', left: 'center', top: 'center', textStyle: { color: c.text3, fontSize: 13 } } });
-      return;
-    }
+  // ═══ 3. WHAT THE XGBOOST METHOD LOOKS AT ═══
+  const DRIVER_NAMES = {
+    lag_1: 'Sales the day before', lag_7: 'Sales 7 days before', lag_14: 'Sales 14 days before', lag_28: 'Sales 28 days before',
+    rolling_mean_7: 'Average of last 7 days', rolling_mean_14: 'Average of last 14 days', rolling_mean_30: 'Average of last 30 days',
+    rolling_std_7: 'Ups and downs, last 7 days', is_weekend: 'Weekend', day_of_week: 'Day of the week', day_of_month: 'Day of the month',
+    week_of_year: 'Week of the year', month: 'Month', quarter: 'Quarter', is_month_start: 'Start of the month', is_month_end: 'End of the month',
+    is_salary_window: 'Days around payday', is_monsoon: 'Monsoon', is_winter: 'Winter', is_summer: 'Summer', is_wedding_season: 'Wedding season',
+    is_any_festival_period: 'Festival period', days_to_nearest_festival: 'Days to nearest festival',
+  };
 
-    const names = festivals.map(f => f.festival_name || f.name || f.festival);
-    const values = festivals.map(f => f.change_pct || f.impact_pct || 0);
-
-    const option = {
-      grid: { left: 140, right: 60, top: 12, bottom: 24, containLabel: false },
-      tooltip: {
-        trigger: 'axis', axisPointer: { type: 'shadow' },
-        formatter: params => {
-          const p = params[0];
-          return `<b>${p.name}</b><br/>Impact: ${p.value > 0 ? '+' : ''}${p.value.toFixed(1)}%`;
-        },
-      },
-      xAxis: {
-        type: 'value',
-        axisLabel: { fontSize: 10, fontFamily: c.monoFont, color: c.text3, formatter: v => v + '%' },
-        axisLine: { lineStyle: { color: c.border } },
-        splitLine: { lineStyle: { color: c.border, type: 'dashed' } },
-      },
-      yAxis: {
-        type: 'category', data: names, inverse: true,
-        axisLabel: { fontSize: 11, fontFamily: c.bodyFont, color: c.text },
-        axisLine: { show: false }, axisTick: { show: false },
-      },
-      series: [{
-        type: 'bar', data: values.map((v, i) => ({
-          value: v,
-          itemStyle: {
-            color: v > 0 ? c.amber : c.red,
-            borderRadius: v > 0 ? [0, 4, 4, 0] : [4, 0, 0, 4],
-          },
-          label: {
-            show: true, position: v > 0 ? 'right' : 'left',
-            formatter: v > 0 ? `+${v.toFixed(0)}%` : `${v.toFixed(0)}%`,
-            fontSize: 10, fontFamily: c.monoFont, color: c.text2,
-          },
-        })),
-        barMaxWidth: 18,
-        markLine: {
-          silent: true, symbol: 'none',
-          data: [{ xAxis: 0, lineStyle: { color: c.text3, width: 1 } }],
-          label: { show: false },
-        },
-      }],
-      animationDuration: 800,
-    };
-
-    ChartTheme.init(containerId);
-    ChartTheme.setOption(containerId, option);
-
-    const inst = ChartTheme.getInstance(containerId);
-    if (inst && onFestivalClick) {
-      inst.on('click', params => {
-        if (params.componentType === 'series') {
-          onFestivalClick(names[params.dataIndex], params.dataIndex);
-        }
-      });
-    }
-  }
-
-  // ═══ 4. RADAR CHART (Native ECharts Radar) ═══
-  function radarChart(containerId, radarData, leaderboard, winnerName) {
-    const c = _c();
-    const isMobile = _isMobile();
-    const metrics = ['MAPE', 'RMSE', 'MAE', 'WAPE'];
-
-    // Fallback: if radarData is empty/missing, synthesize from leaderboard
-    let rData = radarData;
-    if (!rData || !rData.length) {
-      if (leaderboard && leaderboard.length) {
-        const mKeys = ['mape', 'rmse', 'mae', 'wape'];
-        rData = [];
-        mKeys.forEach(metric => {
-          const validVals = leaderboard.map(m => m[metric] || 0).filter(v => v < 900);
-          const maxVal = validVals.length ? Math.max(...validVals) : 100;
-          const minVal = validVals.length ? Math.min(...validVals) : 0;
-          leaderboard.forEach(row => {
-            const mVal = row[metric] || 0;
-            let score = 100;
-            if (mVal >= 900) score = 0;
-            else if (maxVal > minVal) score = 100 - 80 * ((mVal - minVal) / Math.max(1e-5, maxVal - minVal));
-            rData.push({
-              model_name: row.model_name,
-              metric: metric.toUpperCase(),
-              score: Math.round(score * 10) / 10,
-              actual_value: mVal,
-            });
-          });
-        });
-      } else {
-        rData = [];
-      }
-    }
-
-    const modelNames = [...new Set(rData.map(r => r.model_name))];
-    if (!modelNames.length) {
-      ChartTheme.init(containerId);
-      ChartTheme.setOption(containerId, { title: { text: 'No model data', left: 'center', top: 'center', textStyle: { color: c.text3 } } });
-      return;
-    }
-
-    const indicator = metrics.map(m => ({ name: m + ' ↓', max: 100 }));
-
-    const series = modelNames.map(name => {
-      const isWinner = name === winnerName;
-      const scores = metrics.map(m => {
-        const row = rData.find(r => r.model_name === name && r.metric === m);
-        return row ? row.score : 0;
-      });
-
-      return {
-        name,
-        type: 'radar',
-        data: [{ value: scores, name }],
-        symbol: isWinner ? 'circle' : 'emptyCircle',
-        symbolSize: isWinner ? 6 : 3,
-        lineStyle: { width: isWinner ? 2.5 : 1, color: isWinner ? c.accent : c.text3 },
-        itemStyle: { color: isWinner ? c.accent : c.text3 },
-        areaStyle: isWinner ? { color: c.accent + '1A' } : undefined,
-        emphasis: { lineStyle: { width: 3 }, areaStyle: { color: c.accent + '30' } },
-      };
-    });
-
-    const option = {
-      tooltip: {
-        trigger: 'item',
-        confine: true,
-        formatter: params => {
-          if (!params.value) return '';
-          return `<b>${params.name}</b><br/>` + metrics.map((m, i) => `${m}: ${params.value[i].toFixed(1)}`).join('<br/>');
-        },
-      },
-      legend: {
-        data: modelNames, bottom: 0,
-        itemWidth: isMobile ? 10 : 14, itemHeight: isMobile ? 10 : 14, itemGap: isMobile ? 8 : 16,
-        textStyle: { fontSize: isMobile ? 9 : 10, fontFamily: c.bodyFont },
-      },
-      radar: {
-        indicator,
-        shape: 'polygon',
-        splitArea: { areaStyle: { color: ['transparent'] } },
-        splitLine: { lineStyle: { color: c.border } },
-        axisLine: { lineStyle: { color: c.border } },
-        axisName: { color: c.text2, fontSize: isMobile ? 9 : 11, fontFamily: c.monoFont },
-        center: ['50%', isMobile ? '42%' : '48%'], radius: isMobile ? '52%' : '65%',
-      },
-      series,
-      animationDuration: 1000,
-    };
-
-    ChartTheme.init(containerId);
-    ChartTheme.setOption(containerId, option);
-
-    // Click on axis label → open drawer with ranked list for that metric
-    const inst = ChartTheme.getInstance(containerId);
-    if (inst) {
-      inst.on('click', params => {
-        if (params.targetType === 'axisName' || (params.componentType === 'radar' && params.name)) {
-          const clickedMetric = (params.name || '').replace(' ↓', '');
-          if (!metrics.includes(clickedMetric)) return;
-          const metricKey = clickedMetric.toLowerCase();
-          const ranked = [...(leaderboard || [])]
-            .filter(m => m[metricKey] < 900)
-            .sort((a, b) => a[metricKey] - b[metricKey]);
-          const maxVal = ranked.length ? ranked[ranked.length - 1][metricKey] : 1;
-
-          DetailDrawer.open(`${clickedMetric} — Model Ranking`, DetailDrawer.buildRankList(
-            ranked.map((m, i) => ({
-              rank: i + 1,
-              name: m.model_name + (m.model_name === winnerName ? ' ★' : ''),
-              value: m[metricKey].toFixed(4),
-              bar: Math.max(5, (m[metricKey] / maxVal) * 100),
-            }))
-          ));
-        }
-      });
-    }
-  }
-
-  // ═══ 5. FEATURE IMPORTANCE (Horizontal Bar) ═══
   function featureImportanceChart(containerId, features) {
     const c = _c();
     if (!features || !features.length) {
-      ChartTheme.init(containerId);
-      ChartTheme.setOption(containerId, { title: { text: 'No feature data', left: 'center', top: 'center', textStyle: { color: c.text3 } } });
+      ChartTheme.dispose(containerId);
+      document.getElementById(containerId).innerHTML = '<p class="ds-chart__msg">There is not enough data to work this out.</p>';
       return;
     }
+    const rows = [...features].sort((a, b) => a.importance - b.importance);
+    const text = { fontSize: 13, fontFamily: c.bodyFont, color: c.text };
 
-    const sorted = [...features].sort((a, b) => a.importance - b.importance);
-    const topImportance = sorted[sorted.length - 1].importance;
-
-    const option = {
-      grid: { left: 140, right: 56, top: 8, bottom: 16, containLabel: false },
-      tooltip: {
-        trigger: 'axis', axisPointer: { type: 'shadow' },
-        formatter: params => `<b>${params[0].name}</b><br/>Importance: ${params[0].value.toFixed(4)} (${sorted.find(f => f.name.replace(/_/g, ' ') === params[0].name)?.pct || 0}%)`,
-      },
-      xAxis: {
-        type: 'value',
-        axisLabel: { fontSize: 10, fontFamily: c.monoFont, color: c.text3 },
-        axisLine: { lineStyle: { color: c.border } },
-        splitLine: { lineStyle: { color: c.border, type: 'dashed' } },
-      },
+    ChartTheme.init(containerId);
+    ChartTheme.setOption(containerId, {
+      grid: { left: 0, right: 48, top: 8, bottom: 8, containLabel: true },
+      xAxis: { type: 'value', show: false },
       yAxis: {
-        type: 'category', data: sorted.map(f => f.name.replace(/_/g, ' ')),
-        axisLabel: { fontSize: 10, fontFamily: c.bodyFont, color: c.text },
-        axisLine: { show: false }, axisTick: { show: false },
+        type: 'category', data: rows.map(f => DRIVER_NAMES[f.name] || f.name.replace(/_/g, ' ')),
+        axisLabel: text, axisLine: { show: false }, axisTick: { show: false },
       },
       series: [{
-        type: 'bar',
-        data: sorted.map(f => ({
-          value: f.importance,
-          itemStyle: {
-            color: f.importance === topImportance ? c.accent : c.teal,
-            borderRadius: [0, 4, 4, 0],
-          },
-          label: {
-            show: true, position: 'right',
-            formatter: `${f.pct}%`,
-            fontSize: 10, fontFamily: c.monoFont, color: c.text2,
-          },
-        })),
-        barMaxWidth: 22,
+        type: 'bar', data: rows.map(f => f.pct), barWidth: 16, silent: true,
+        itemStyle: { color: c.accent, borderRadius: [0, 3, 3, 0] },
+        label: { show: true, position: 'right', formatter: '{c}%', ...text },
       }],
-      animationDuration: 1000,
-      animationEasing: 'cubicOut',
-    };
-
-    ChartTheme.init(containerId);
-    ChartTheme.setOption(containerId, option);
-
-    // Click → open drawer with feature detail
-    const inst = ChartTheme.getInstance(containerId);
-    if (inst) {
-      inst.on('click', params => {
-        if (params.componentType !== 'series') return;
-        const f = sorted[params.dataIndex];
-        if (!f) return;
-        const rank = sorted.length - params.dataIndex;
-        const deltaFromTop = (topImportance - f.importance).toFixed(4);
-        DetailDrawer.open(`Feature: ${f.name.replace(/_/g, ' ')}`, DetailDrawer.buildMetricTable([
-          { label: 'Importance Score', value: f.importance.toFixed(4), highlight: true },
-          { label: 'Contribution', value: f.pct + '%' },
-          { label: 'Rank', value: '#' + rank + ' of ' + sorted.length },
-          { label: 'Delta from #1', value: deltaFromTop },
-        ]));
-      });
-    }
-  }
-
-  // ═══ 6. ACTUAL VS PREDICTED SCATTER ═══
-  function scatterChart(containerId, leaderboard, history, forecast) {
-    const c = _c();
-    const n = Math.min(forecast.length, history.length, 30);
-    const actuals = history.slice(-n).map(d => d.units_sold);
-    const predicted = forecast.slice(0, n).map(d => d.predicted_units);
-    const allVals = [...actuals, ...predicted];
-    const minV = Math.min(...allVals) * 0.9;
-    const maxV = Math.max(...allVals) * 1.1;
-
-    const scatterData = actuals.map((a, i) => [a, predicted[i]]);
-    const errors = actuals.map((a, i) => Math.abs(a - predicted[i]));
-    const maxErr = Math.max(...errors) || 1;
-
-    const option = {
-      grid: { left: 56, right: 24, top: 16, bottom: 48, containLabel: false },
-      tooltip: {
-        trigger: 'item',
-        formatter: p => `Actual: ${p.value[0]?.toLocaleString()}<br/>Predicted: ${p.value[1]?.toLocaleString()}<br/>Error: ${Math.abs(p.value[0] - p.value[1]).toLocaleString()}`,
-      },
-      xAxis: {
-        type: 'value', name: 'Actual Units', nameLocation: 'center', nameGap: 32,
-        nameTextStyle: { fontSize: 11, fontFamily: c.bodyFont, color: c.text2 },
-        min: minV, max: maxV,
-        axisLabel: { fontSize: 10, fontFamily: c.monoFont, color: c.text3 },
-        splitLine: { lineStyle: { color: c.border, type: 'dashed' } },
-      },
-      yAxis: {
-        type: 'value', name: 'Predicted Units', nameLocation: 'center', nameGap: 40,
-        nameTextStyle: { fontSize: 11, fontFamily: c.bodyFont, color: c.text2 },
-        min: minV, max: maxV,
-        axisLabel: { fontSize: 10, fontFamily: c.monoFont, color: c.text3 },
-        splitLine: { lineStyle: { color: c.border, type: 'dashed' } },
-      },
-      series: [
-        // 45° perfect-fit diagonal
-        {
-          type: 'line', symbol: 'none', silent: true,
-          data: [[minV, minV], [maxV, maxV]],
-          lineStyle: { color: c.text3, width: 1.5, type: 'dashed' },
-          z: 1,
-        },
-        // Scatter points
-        {
-          type: 'scatter',
-          data: scatterData.map((d, i) => ({
-            value: d,
-            itemStyle: {
-              color: errors[i] / maxErr < 0.33 ? c.green : errors[i] / maxErr < 0.66 ? c.amber : c.red,
-            },
-          })),
-          symbolSize: 8,
-          emphasis: { itemStyle: { borderColor: c.text, borderWidth: 2 } },
-          z: 5,
-        },
-      ],
-      visualMap: {
-        show: true, type: 'continuous', min: 0, max: maxErr,
-        dimension: 'none', inRange: { color: [c.green, c.amber, c.red] },
-        text: ['High Error', 'Low'], textStyle: { fontSize: 9, color: c.text3 },
-        right: 8, top: 'center', itemWidth: 10, itemHeight: 80,
-        calculable: false,
-      },
-      animationDuration: 600,
-    };
-
-    // Remove visualMap (manual coloring above handles it)
-    delete option.visualMap;
-
-    ChartTheme.init(containerId);
-    ChartTheme.setOption(containerId, option);
+      animation: false,
+    });
   }
 
   // ═══ 7. INVENTORY TRAJECTORY ═══
@@ -739,76 +310,6 @@ const Charts = (() => {
 
     ChartTheme.init(containerId);
     ChartTheme.setOption(containerId, option);
-  }
-
-  // ═══ 8. LEADERBOARD BAR ═══
-  function leaderboardBar(containerId, leaderboard, winnerName) {
-    const c = _c();
-    const sorted = [...leaderboard].filter(m => m.mape < 900).sort((a, b) => b.mape - a.mape);
-    const names = sorted.map(m => m.model_name);
-    const scores = sorted.map(m => (100 - m.mape).toFixed(1));
-
-    const option = {
-      grid: { left: 120, right: 56, top: 8, bottom: 16, containLabel: false },
-      tooltip: {
-        trigger: 'axis', axisPointer: { type: 'shadow' },
-        formatter: p => `<b>${p[0].name}</b><br/>Score: ${p[0].value}`,
-      },
-      xAxis: {
-        type: 'value', min: 0, max: 100,
-        axisLabel: { fontSize: 10, fontFamily: c.monoFont, color: c.text3 },
-        splitLine: { lineStyle: { color: c.border, type: 'dashed' } },
-      },
-      yAxis: {
-        type: 'category', data: names,
-        axisLabel: { fontSize: 11, fontFamily: c.bodyFont, color: c.text },
-        axisLine: { show: false }, axisTick: { show: false },
-      },
-      series: [{
-        type: 'bar',
-        data: sorted.map(m => ({
-          value: (100 - m.mape).toFixed(1),
-          itemStyle: {
-            color: m.model_name === winnerName ? c.accent : c.teal,
-            borderRadius: [0, 4, 4, 0],
-          },
-          label: {
-            show: true, position: 'right',
-            formatter: m.model_name === winnerName ? `★ ${(100 - m.mape).toFixed(1)}` : (100 - m.mape).toFixed(1),
-            fontSize: 10, fontFamily: c.monoFont,
-            color: m.model_name === winnerName ? c.accent : c.text2,
-            fontWeight: m.model_name === winnerName ? 700 : 400,
-          },
-        })),
-        barMaxWidth: 24,
-      }],
-      animationDuration: 1200,
-      animationEasing: 'cubicOut',
-    };
-
-    ChartTheme.init(containerId);
-    ChartTheme.setOption(containerId, option);
-
-    // Click → open drawer with full model metrics
-    const inst = ChartTheme.getInstance(containerId);
-    if (inst) {
-      inst.on('click', params => {
-        if (params.componentType !== 'series') return;
-        const m = sorted[params.dataIndex];
-        if (!m) return;
-        DetailDrawer.open(`Model: ${m.model_name}`, `
-          <p style="color:var(--text3);font-size:.82rem;margin-bottom:.5rem">${m.model_name === winnerName ? '★ Tournament Winner' : 'Challenger Model'}</p>
-          ${DetailDrawer.buildMetricTable([
-            { label: 'MAPE', value: m.mape.toFixed(4), highlight: m.model_name === winnerName },
-            { label: 'RMSE', value: m.rmse.toFixed(4) },
-            { label: 'MAE', value: m.mae.toFixed(4) },
-            { label: 'WAPE', value: m.wape.toFixed(4) },
-            { label: 'Fit Time', value: (m.fit_time_sec || 0).toFixed(2), unit: 's' },
-            { label: 'Status', value: m.status || 'OK' },
-          ])}
-        `);
-      });
-    }
   }
 
   // ═══ 9. ABC TREEMAP ═══
@@ -1097,12 +598,8 @@ const Charts = (() => {
   return {
     heroChart,
     decompChart,
-    festivalChart,
-    radarChart,
     featureImportanceChart,
-    scatterChart,
     inventoryChart,
-    leaderboardBar,
     abcTreemap,
     mapChart,
     simChart,

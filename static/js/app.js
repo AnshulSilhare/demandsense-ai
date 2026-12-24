@@ -1,8 +1,8 @@
 /**
- * DemandSense AI — App Controller
- * =================================
- * State management, API fetch layer, DOM rendering, debouncing.
- * Re-fetches from relevant endpoints on filter change, re-renders only affected DOM sections.
+ * DemandSense AI: app controller
+ * ==============================
+ * State, API calls, menu, filters, the Forecast screen, and the older Stock, What-if and Order screens.
+ * The Overview screen is in overview.js.
  */
 
 (() => {
@@ -11,1444 +11,730 @@
   // ═══ STATE ═══
   const state = window.state = {
     sku: 'SKU001',
+    skuPicked: false,      // true once the visitor chooses a product
     region: 'ALL',
     leadTime: 7,
     serviceLevel: 'A',
     stock: 25000,
-    activeTab: 'tab1',
-    festivalFilter: null,
+    activeTab: 'overview',
+    dataset: null,         // set while the visitor's own CSV is in use
+    historyRange: 90,      // days of past sales on the chart, 0 = all
     // Cached API responses
     config: null,
     forecastData: null,
+    loadedKey: null,       // settings that forecastData belongs to
     decompData: null,
-    festivalData: null,
     abcData: null,
     regionalData: null,
     fiData: null,
     simData: null,
-    historyRange: 0, // 0 = all
   };
 
-  // ═══ DEBOUNCE UTILITY ═══
+  const START = { region: 'ALL', leadTime: 7, serviceLevel: 'A', stock: 25000 };
+  const VIEWS = {
+    overview: 'Overview', tab1: 'Forecast', tab3: 'Stock', tab4: 'What-if', tab5: 'Order', tab6: 'Ask',
+  };
+
+  // ═══ SMALL HELPERS ═══
+  function el(id) { return document.getElementById(id); }
+  function $$(sel) { return document.querySelectorAll(sel); }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
   function debounce(fn, ms = 400) {
     let t;
     return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
   }
 
-  // ═══ API LAYER WITH AUTOMATIC COLD-START & DEPLOYMENT RETRY ═══
-  const API = {
-    async get(path, retries = 4, initialDelay = 1200, signal = null) {
-      let delay = initialDelay;
-      for (let attempt = 0; attempt <= retries; attempt++) {
-        try {
-          const res = await fetch(path, { signal });
-          if (res.ok) return await res.json();
-          // If server is 500, 502, 503, 504 (cold start, deployment reload, or worker restart), auto-retry
-          if ([500, 502, 503, 504].includes(res.status) && attempt < retries) {
-            await new Promise(r => setTimeout(r, delay));
-            delay *= 1.5;
-            continue;
-          }
-          throw new Error(`API ${path}: ${res.status}`);
-        } catch (err) {
-          if (err.name === 'AbortError') throw err;
-          if (attempt < retries) {
-            await new Promise(r => setTimeout(r, delay));
-            delay *= 1.5;
-            continue;
-          }
-          throw err;
-        }
-      }
-    },
-    async post(path, body, retries = 3, initialDelay = 1500) {
-      let delay = initialDelay;
-      for (let attempt = 0; attempt <= retries; attempt++) {
-        try {
-          const res = await fetch(path, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-          });
-          if (res.ok) return await res.json();
-          if ([500, 502, 503, 504].includes(res.status) && attempt < retries) {
-            await new Promise(r => setTimeout(r, delay));
-            delay *= 1.5;
-            continue;
-          }
-          throw new Error(`API ${path}: ${res.status}`);
-        } catch (err) {
-          if (err.name === 'AbortError') throw err;
-          if (attempt < retries) {
-            await new Promise(r => setTimeout(r, delay));
-            delay *= 1.5;
-            continue;
-          }
-          throw err;
-        }
-      }
-    },
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const fmt = {
+    num: n => Math.round(n || 0).toLocaleString('en-IN'),
+    // "2026-01-08" -> "8 Jan"
+    day: iso => iso ? `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}` : '',
+    fullDay: iso => `${fmt.day(iso)} ${iso.slice(0, 4)}`,
+    esc: s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`),
   };
 
-  function _qs(withSummary = state.activeTab === 'tab5') {
-    const incLlm = withSummary ? 'true' : 'false';
-    return `sku=${state.sku}&region=${state.region}&lead_time=${state.leadTime}&service_level=${state.serviceLevel}&stock=${state.stock}&include_llm=${incLlm}&_t=${Date.now()}`;
+  function daysBetween(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5); }
+  function addDays(iso, n) { return new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10); }
+
+  // The API sends "24 Jan 2026" or a sentence when no order is needed. Returns "2026-01-24" or null.
+  function orderDate(impact) {
+    const m = /^(\d{1,2}) (\w{3}) (\d{4})$/.exec(impact?.po_trigger_date || '');
+    return m ? `${m[3]}-${String(MONTHS.indexOf(m[2]) + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
   }
 
-  // ═══ INIT ═══
-  async function init() {
-    setupTheme();
-    setupNav();
-    setupFilters();
-    setupModal();
-    setupScrollEffects();
-
-    try {
-      state.config = await API.get('/api/config');
-      populateFilters(state.config);
-      el('appVersion').textContent = `v${state.config.version}`;
-    } catch (e) {
-      toast('Failed to load config: ' + e.message, true);
-    }
-
-    loadForecast();
-    checkProactiveAgentBrief();
-  }
-
-  // ═══ DOM HELPERS ═══
-  function el(id) { return document.getElementById(id); }
-  function $(sel) { return document.querySelector(sel); }
-  function $$(sel) { return document.querySelectorAll(sel); }
-
+  let toastTimer;
   function toast(msg, isError = false) {
     const t = el('toastMsg');
     t.textContent = msg;
-    t.style.display = 'block';
-    t.style.borderColor = isError ? 'var(--red)' : 'var(--green)';
-    t.style.color = isError ? 'var(--red)' : 'var(--text)';
-    setTimeout(() => { t.style.display = 'none'; }, 4000);
+    t.className = `ds-toast${isError ? ' ds-toast--bad' : ''}`;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 5000);
   }
 
-  // ═══ THEME (Light Mode Default) ═══
+  // ═══ API ═══
+  // The free server may be asleep or restarting, so network errors and 5xx answers are tried again.
+  // Once it has answered, a 5xx is more likely a real problem, so one more try is enough.
+  let serverAwake = false;
+
+  async function request(path, options = {}) {
+    let delay = 1200;
+    for (let attempt = 0; ; attempt++) {
+      const last = attempt >= (serverAwake ? 1 : 5);
+      let res = null;
+      try {
+        res = await fetch(path, options);
+      } catch (err) {
+        if (last) throw err;
+      }
+      if (res?.ok) { serverAwake = true; return res.json(); }
+      if (res && (res.status < 500 || last)) {
+        const err = new Error(`${path.split('?')[0]} answered ${res.status}`);
+        err.status = res.status;
+        throw err;
+      }
+      await sleep(delay);
+      delay *= 1.6;
+    }
+  }
+
+  const API = {
+    get: path => request(path),
+    post: (path, body) => request(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  };
+
+  function _qs(withSummary = state.activeTab === 'tab5', sku = state.sku) {
+    return `sku=${sku}&region=${state.region}&lead_time=${state.leadTime}&service_level=${state.serviceLevel}&stock=${state.stock}&include_llm=${withSummary}&_t=${Date.now()}`;
+  }
+
+  // One forecast per product and setting, shared by the Overview and the other screens
+  const forecasts = new Map();
+
+  function settingsKey() {
+    return [state.dataset?.id || 'sample', state.region, state.leadTime, state.serviceLevel, state.stock].join('|');
+  }
+
+  function getForecast(sku = state.sku) {
+    const key = `${settingsKey()}|${sku}`;
+    if (!forecasts.has(key)) {
+      if (forecasts.size > 160) forecasts.clear();
+      const p = API.get(`/api/forecast?${_qs(false, sku)}`);
+      forecasts.set(key, p);
+      p.catch(() => forecasts.delete(key));
+    }
+    return forecasts.get(key);
+  }
+
+  // ═══ START ═══
+  async function init() {
+    restoreDataset();
+    setupTheme();
+    setupNav();
+    setupFilters();
+    setupForecastScreen();
+    setupModal();
+    syncControls();
+
+    try {
+      state.config = await API.get('/api/config');
+      if (el('appVersion')) el('appVersion').textContent = state.config.version;
+      populateFilters(state.config);
+    } catch (e) {
+      el('ovTitle').textContent = 'The server did not answer';
+      el('ovLead').textContent = 'The free server sleeps when nobody is using it, and waking it can take about a minute. Reload the page to try again.';
+      return;
+    }
+    openFromHash();
+    refresh();
+  }
+
+  // ═══ THEME (light unless the visitor chose dark) ═══
   function setupTheme() {
-    const saved = localStorage.getItem('ds-theme');
-    if (saved === 'dark') {
-      document.body.classList.add('dark');
-    } else {
-      document.body.classList.remove('dark');
-    }
-    updateThemeIcon();
-
+    updateThemeButton();
     el('themeToggle')?.addEventListener('click', () => {
-      document.body.classList.toggle('dark');
-      const isDark = document.body.classList.contains('dark');
-      localStorage.setItem('ds-theme', isDark ? 'dark' : 'light');
-      updateThemeIcon();
+      const dark = document.body.classList.toggle('dark');
+      try { localStorage.setItem('ds-theme', dark ? 'dark' : 'light'); } catch (e) { /* private mode */ }
+      updateThemeButton();
       reRenderAllCharts();
-      if (typeof window !== 'undefined') window.dispatchEvent(new Event('scroll'));
     });
   }
 
-  function updateThemeIcon() {
+  function updateThemeButton() {
     const btn = el('themeToggle');
-    if (btn) btn.textContent = document.body.classList.contains('dark') ? '☀️' : '🌙';
+    if (!btn) return;
+    const next = document.body.classList.contains('dark') ? 'Light' : 'Dark';
+    btn.textContent = next;
+    btn.setAttribute('aria-label', `${next} theme`);
   }
 
-  // ═══ NAV TABS & MOBILE/TABLET BOTTOM TAB BAR ═══
-  let _lastTabIndex = 0;
-  const _tabSequence = ['tab1', 'tab2', 'tab3', 'tab4', 'tab5', 'tab6'];
+  // ═══ MENU ═══
+  // "tab2" was a separate screen. It now opens the method comparison on the Forecast screen.
+  function switchTab(target, { push = true } = {}) {
+    const wantsMethods = target === 'tab2';
+    const view = wantsMethods ? 'tab1' : target;
+    if (!VIEWS[view]) return;
 
-  function updateTopTabIndicator(target) {
-    const indicator = el('navTabIndicator');
-    const navTabs = el('navTabs');
-    if (!indicator || !navTabs) return;
-    const activeTab = navTabs.querySelector(`.nav-tab[data-tab="${target || state.activeTab}"]`);
-    if (!activeTab) return;
+    if (push && location.hash !== `#${target}`) window.history.pushState(null, '', `#${target}`);
 
-    const navRect = navTabs.getBoundingClientRect();
-    const tabRect = activeTab.getBoundingClientRect();
-    if (tabRect.width === 0) return;
-
-    const left = tabRect.left - navRect.left;
-    const width = tabRect.width;
-
-    indicator.style.transform = `translateX(${left}px)`;
-    indicator.style.width = `${width}px`;
+    if (view !== state.activeTab) {
+      if (state.activeTab === 'overview' && state.dataset) window.Overview.stop();
+      const focusWasInside = el(state.activeTab)?.contains(document.activeElement);
+      state.activeTab = view;
+      $$('[data-view]').forEach(v => { v.hidden = v.id !== view; });
+      $$('.tab-content').forEach(v => v.classList.toggle('active', v.id === view));
+      $$('#mainNav a').forEach(a => {
+        if (a.dataset.tab === view) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
+      });
+      document.body.classList.toggle('agent-mode-active', view === 'tab6');
+      document.title = view === 'overview' ? 'DemandSense AI - Demand forecast and stock planning' : `${VIEWS[view]} - DemandSense AI`;
+      syncControls();
+      refresh();
+      window.scrollTo(0, 0);
+      // The button that was clicked is gone, so move keyboard focus to the new screen
+      if (focusWasInside) (el(view)?.querySelector('h1') || el('main'))?.focus({ preventScroll: true });
+    }
+    if (wantsMethods) showMethods();
   }
 
-  // ═══ Liquid Moving Droplet Indicator Controller ═══
-  function updateBottomNavIndicator(targetBtn) {
-    const nav = document.getElementById('bottomNav') || document.querySelector('.bottom-nav');
-    const indicator = document.getElementById('bnavIndicator');
-    if (!nav || !indicator) return;
-
-    let activeBtn = targetBtn;
-    if (!activeBtn) {
-      activeBtn = nav.querySelector(`.bnav-btn[data-tab="${state.activeTab}"]`) || nav.querySelector('.bnav-btn.active') || nav.querySelector('.bnav-btn');
-    }
-    if (!activeBtn) return;
-
-    const left = activeBtn.offsetLeft;
-    const width = activeBtn.offsetWidth;
-
-    if (!width || width === 0) {
-      // Retry in next animation frame if DOM is still calculating layout
-      requestAnimationFrame(() => {
-        const retryBtn = nav.querySelector(`.bnav-btn[data-tab="${state.activeTab}"]`) || nav.querySelector('.bnav-btn.active');
-        if (retryBtn && retryBtn.offsetWidth > 0) {
-          indicator.style.setProperty('transform', `translate3d(${retryBtn.offsetLeft}px, 0, 0)`, 'important');
-          indicator.style.setProperty('width', `${retryBtn.offsetWidth}px`, 'important');
-          indicator.style.setProperty('opacity', '1', 'important');
-        }
-      });
-      return;
-    }
-
-    // Smoothly glide carrier across X-axis using translate3d
-    indicator.style.setProperty('transform', `translate3d(${left}px, 0, 0)`, 'important');
-    indicator.style.setProperty('width', `${width}px`, 'important');
-    indicator.style.setProperty('opacity', '1', 'important');
-
-    // Trigger independent fluid squash & stretch animation on the blob membrane
-    const blob = indicator.querySelector('.bnav-liquid-blob');
-    if (blob) {
-      blob.classList.remove('is-squashing');
-      void blob.offsetWidth; // force reflow for instantaneous animation restart
-      blob.classList.add('is-squashing');
-      setTimeout(() => blob.classList.remove('is-squashing'), 400);
-    }
+  async function showMethods() {
+    try { await getForecast(); } catch (e) { return; }
+    await sleep(50);
+    el('fcMethods').scrollIntoView({ block: 'start' });
+    el('fcMethodsTitle').focus({ preventScroll: true });
   }
 
-  // ═══ CUSTOM CINEMATIC EASED SMOOTH SCROLL CONTROLLER (Graceful & Frictionless) ═══
-  let activeScrollAnim = null;
-
-  function gracefulScrollTo(targetY, duration = 380, onComplete = null) {
-    if (activeScrollAnim) {
-      cancelAnimationFrame(activeScrollAnim);
-      activeScrollAnim = null;
-    }
-
-    const startY = window.scrollY;
-    const diff = targetY - startY;
-    if (Math.abs(diff) < 4) {
-      window.scrollTo({ left: 0, top: targetY, behavior: 'instant' });
-      if (window.renderKpiConveyorGlobal) window.renderKpiConveyorGlobal(targetY);
-      if (window.updateStickyPillGlobal) window.updateStickyPillGlobal(targetY);
-      if (onComplete) onComplete();
-      return;
-    }
-    const startTime = performance.now();
-
-    function step(currentTime) {
-      const elapsed = currentTime - startTime;
-      const progress = Math.min(1, elapsed / duration);
-      // Luxurious C2 Quintic Smootherstep for liquid smooth acceleration & deceleration
-      const ease = progress * progress * progress * (progress * (progress * 6 - 15) + 10);
-
-      const currentPos = startY + diff * ease;
-      window.scrollTo({ left: 0, top: currentPos, behavior: 'instant' });
-      if (window.renderKpiConveyorGlobal) window.renderKpiConveyorGlobal(currentPos);
-      if (window.updateStickyPillGlobal) window.updateStickyPillGlobal(currentPos);
-
-      if (progress < 1) {
-        activeScrollAnim = requestAnimationFrame(step);
-      } else {
-        activeScrollAnim = null;
-        if (onComplete) onComplete();
-      }
-    }
-    activeScrollAnim = requestAnimationFrame(step);
-  }
-
-  let activeForecastPromise = null;
-let _forecastRetryCount = 0;
-
-  function switchTab(target) {
-    if (!target || target === state.activeTab) return;
-
-    // Sync top nav tabs & slide indicator chip
-    $$('.nav-tab').forEach(t => {
-      t.classList.toggle('active', t.dataset.tab === target);
-    });
-    updateTopTabIndicator(target);
-
-    // Sync mobile bottom nav & slide liquid droplet
-    $$('.bottom-nav .bnav-btn').forEach(t => {
-      t.classList.toggle('active', t.dataset.tab === target);
-    });
-    const activeBnav = document.querySelector(`.bottom-nav .bnav-btn[data-tab="${target}"]`);
-    if (activeBnav) updateBottomNavIndicator(activeBnav);
-
-    // Switch tab contents immediately
-    $$('.tab-content').forEach(tc => tc.classList.remove('active'));
-    const activePanel = el(target);
-    activePanel?.classList.add('active');
-    state.activeTab = target;
-
-    // Toggle Agent Command Center layout isolation
-    if (target === 'tab6') {
-      document.body.classList.add('agent-mode-active');
-      // Reset any active KPI conveyor cards & transforms immediately
-      const kpiCards = [el('kpi0'), el('kpi1'), el('kpi2'), el('kpi3')];
-      kpiCards.forEach((c, i) => {
-        if (!c) return;
-        c.style.transform = '';
-        c.style.opacity = '';
-        c.classList.remove('is-beam-morph', 'is-docked-rail');
-        const snake = el(`snake${i}`);
-        if (snake) snake.style.opacity = '0';
-      });
-      $$('.tab-content').forEach(tc => {
-        tc.style.transform = '';
-      });
-    } else {
-      document.body.classList.remove('agent-mode-active');
-    }
-
-    function refreshTabCharts() {
-      if (activeForecastPromise && !state.forecastData) {
-        activeForecastPromise.then(() => {
-          if (state.activeTab === target) refreshTabCharts();
-        });
-      }
-
-      if (target === 'tab1') {
-        if (state.forecastData) renderHeroChart();
-        if (!state.decompData) loadDecomp(); else {
-          const { dates, trend, seasonal, residual } = state.decompData;
-          Charts.decompChart('decompTrend', 'decompSeasonal', 'decompResidual', dates, trend, seasonal, residual);
-        }
-        if (!state.festivalData) loadFestival(); else {
-          Charts.festivalChart('festivalChart', state.festivalData.festivals, (festName) => {
-            state.festivalFilter = state.festivalFilter === festName ? null : festName;
-            renderHeroChart();
-          });
-        }
-      }
-      if (target === 'tab2') {
-        if (state.forecastData) renderTab2();
-        if (!state.fiData) loadFeatureImportance(); else {
-          Charts.featureImportanceChart('fiChart', state.fiData.features);
-        }
-      }
-      if (target === 'tab3') {
-        renderInventory();
-        if (!state.abcData) loadAbc(); else {
-          Charts.abcTreemap('abcTreemap', state.abcData.table);
-        }
-        if (!state.regionalData) loadRegional(); else {
-          Charts.mapChart('mapChart', state.regionalData.regions);
-        }
-      }
-      if (target === 'tab4') {
-        renderSimSliders();
-        if (!state.simData && state.forecastData?.impact_data) {
-          state.simData = {
-            base_trajectory: state.forecastData.impact_data.inventory_trajectory,
-            sim_impact: state.forecastData.impact_data,
-            eff_lt: state.leadTime,
-            eff_dem_scale: 1.0,
-          };
-          renderSimMetrics();
-        }
-        renderSimChart(false);
-      }
-      if (target === 'tab5') {
-        renderTab5();
-      }
-      if (target === 'tab6') {
-        if (window.initAgentTab) {
-          window.initAgentTab();
-        }
-      }
-
-      // Trigger resize on all active chart instances
-      if (window.ChartTheme?._instances) {
-        for (const inst of ChartTheme._instances.values()) {
-          if (inst && !inst.isDisposed()) inst.resize();
-        }
-      }
-    }
-
-    // Render charts IMMEDIATELY upon tab click with zero perceptual delay
-    refreshTabCharts();
-
-    // Smoothly glide viewport to tab heading
-    if (activePanel) {
-      const headerOffset = window.innerWidth < 768 ? 64 : 80;
-      const elementPosition = activePanel.getBoundingClientRect().top;
-      const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
-
-      gracefulScrollTo(Math.max(0, offsetPosition), 380, () => {
-        if (window.ChartTheme?._instances) {
-          for (const inst of ChartTheme._instances.values()) {
-            if (inst && !inst.isDisposed()) inst.resize();
-          }
-        }
-      });
-    }
+  function openFromHash() {
+    const target = location.hash.slice(1);
+    if (target === 'tab2' || VIEWS[target]) switchTab(target, { push: false });
+    else if (!target) switchTab('overview', { push: false });
   }
 
   function setupNav() {
-    $$('.nav-tab').forEach(tab => {
-      tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+    $$('#mainNav a, .ds-logo').forEach(a => a.addEventListener('click', e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;   // let the browser open a new tab
+      e.preventDefault();
+      switchTab(a.dataset.tab || 'overview');
+    }));
+    window.addEventListener('popstate', openFromHash);
+    // The portfolio site changes screens with a message
+    window.addEventListener('message', e => {
+      if (e.data?.type === 'SWITCH_TAB') switchTab(e.data.tab);
     });
+  }
 
-    $$('.bottom-nav .bnav-btn').forEach(bnav => {
-      bnav.addEventListener('click', () => switchTab(bnav.dataset.tab));
+  // Load or draw whatever the open screen needs
+  function refresh() {
+    if (!state.config) return;
+    if (state.activeTab === 'overview') window.Overview.load();
+    else if (state.activeTab === 'tab6') window.initAgentTab?.();
+    else loadForecast();
+  }
+
+  // ═══ FILTERS AND ASSUMPTIONS ═══
+  function products() {
+    const all = state.config?.products || [];
+    return state.dataset ? all.filter(p => state.dataset.skus.includes(p.sku_id)) : all;
+  }
+
+  function populateFilters(config) {
+    fillProducts();
+
+    const region = el('regionSelect');
+    region.innerHTML = '<option value="ALL">All India</option>'
+      + (config.regions || []).map(r => `<option value="${fmt.esc(r.id)}">${fmt.esc(r.name)}</option>`).join('');
+
+    const levels = Object.entries(config.service_levels || {}).sort((a, b) => a[1].target_pct - b[1].target_pct);
+    el('serviceLevelSelect').innerHTML = levels.map(([id, s]) => `<option value="${id}">${s.target_pct}%</option>`).join('');
+
+    if (config.default_lead_time) START.leadTime = state.leadTime = config.default_lead_time;
+    syncControls();
+  }
+
+  function fillProducts() {
+    el('skuSelect').innerHTML = '<option value="">All products</option>'
+      + products().map(p => `<option value="${p.sku_id}">${fmt.esc(p.name)}</option>`).join('');
+  }
+
+  function regionName() {
+    const r = state.config?.regions?.find(x => x.id === state.region);
+    return r ? r.name.replace(/ \(.*/, '') : 'All India';
+  }
+
+  // Put the current state into every control and note
+  function syncControls() {
+    const overview = state.activeTab === 'overview';
+    el('filterBar').hidden = state.activeTab === 'tab6';
+    el('skuSelect').value = overview ? '' : state.sku;
+    el('regionSelect').value = state.region;
+    el('stockInput').value = state.stock;
+    el('leadTimeInput').value = state.leadTime;
+    el('serviceLevelSelect').value = state.serviceLevel;
+
+    const pct = state.config?.service_levels?.[state.serviceLevel]?.target_pct;
+    el('assumeText').textContent = `Assumes ${fmt.num(state.stock)} units in stock${overview ? ' for each product' : ''}, ${state.leadTime}-day delivery${pct ? `, ${pct}% service level` : ''}`;
+    el('dataNote').textContent = state.dataset
+      ? `Using your file ${state.dataset.name}: ${state.dataset.skus.length} ${state.dataset.skus.length === 1 ? 'product' : 'products'}, ${state.dataset.range}.`
+      : 'Generated sample data, not a real company. Sales history to 31 Dec 2025, forecast for 1 to 30 Jan 2026.';
+  }
+
+  const refreshSoon = debounce(refresh, 120);
+
+  function openProduct(sku) {
+    state.sku = sku;
+    state.skuPicked = true;
+    syncControls();
+    if (state.activeTab === 'overview') switchTab('tab1');
+    else refreshSoon();
+  }
+
+  // The Overview suggests its most urgent product, so the next screens open on it
+  function suggestProduct(sku) {
+    if (!state.skuPicked) state.sku = sku;
+  }
+
+  // A number box that ignores empty or impossible values
+  function bindNumber(id, key, min, max) {
+    el(id).addEventListener('change', e => {
+      const n = Math.round(Number(e.target.value));
+      if (e.target.value !== '' && Number.isFinite(n)) state[key] = Math.min(max, Math.max(min, n));
+      syncControls();
+      refreshSoon();
     });
-
-    // Initial positioning & resize sync for sliding indicators
-    setTimeout(() => {
-      updateTopTabIndicator(state.activeTab);
-      updateBottomNavIndicator();
-    }, 150);
-
-    window.addEventListener('resize', debounce(() => {
-      updateTopTabIndicator(state.activeTab);
-      updateBottomNavIndicator();
-    }, 150), { passive: true });
-
-    window.addEventListener('orientationchange', () => setTimeout(updateBottomNavIndicator, 150));
   }
 
-  // ═══ PURE CONTINUOUS SCROLL CONVEYOR & QUANTUM SNAKE ENGINE ═══
-  function setupScrollEffects() {
-    const nav = el('topNav');
-    const kpiBar = el('kpiBar');
-    const kpiWrapper = el('kpiBarWrapper');
-    let cachedMetrics = null;
-
-    function measureMetrics() {
-      if (!kpiWrapper || window.innerWidth < 1360) return;
-      const cards = [el('kpi0'), el('kpi1'), el('kpi2'), el('kpi3')].filter(Boolean);
-      if (cards.length < 4) return;
-
-      const wrapperRect = kpiWrapper.getBoundingClientRect();
-      const colWidth = (wrapperRect.width - 3 * 19.2) / 4;
-
-      cachedMetrics = {
-        wrapperLeft: wrapperRect.left,
-        wrapperTop: wrapperRect.top + window.scrollY, // document-relative top
-        colWidth: colWidth,
-        scrollStart: 10,
-        scrollEnd: 460 // Generous 450px travel range gives each phase full visibility and silky flow
-      };
-    }
-
-    // C2 Quintic Smootherstep (Ken Perlin curve: zero velocity & zero acceleration at endpoints)
-    function smootherstep(x) {
-      const c = Math.max(0, Math.min(1, x));
-      return c * c * c * (c * (c * 6 - 15) + 10);
-    }
-
-    // ═══ DOCK SIDE TOGGLE (Left vs Right) ═══
-    let dockSide = localStorage.getItem('ds-kpi-dock-side') || 'left';
-
-    function updateDockSideUI() {
-      const sideIcon = el('railSideIcon');
-      const sideText = el('railSideText');
-
-      if (dockSide === 'right') {
-        document.body.classList.add('kpi-dock-right');
-        document.body.classList.remove('kpi-dock-left');
-        if (sideIcon) sideIcon.textContent = '◨';
-        if (sideText) sideText.textContent = 'Right';
-      } else {
-        document.body.classList.add('kpi-dock-left');
-        document.body.classList.remove('kpi-dock-right');
-        if (sideIcon) sideIcon.textContent = '◧';
-        if (sideText) sideText.textContent = 'Left';
-      }
-    }
-
-    el('railSideToggle')?.addEventListener('click', () => {
-      dockSide = dockSide === 'left' ? 'right' : 'left';
-      localStorage.setItem('ds-kpi-dock-side', dockSide);
-      updateDockSideUI();
-      cachedMetrics = null;
-      handleScroll();
-    });
-
-    updateDockSideUI();
-
-    const canvas = el('kpiSnakeCanvas');
-    const ctx = canvas?.getContext('2d');
-    const cards = [el('kpi0'), el('kpi1'), el('kpi2'), el('kpi3')];
-    const tabContents = $$('.tab-content');
-
-    function initCanvas() {
-      if (!canvas) return;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
-        canvas.style.width = w + 'px';
-        canvas.style.height = h + 'px';
-      }
-    }
-
-    let isCompactClean = false;
-    let isNavScrolled = false;
-
-    function renderKpiConveyor(currentY) {
-      // 1. Navbar shrink
-      const shouldScrollNav = currentY > 30;
-      if (shouldScrollNav !== isNavScrolled) {
-        nav?.classList.toggle('scrolled', shouldScrollNav);
-        isNavScrolled = shouldScrollNav;
-      }
-
-      // If Agent Command Center is active, skip all KPI docking
-      if (document.body.classList.contains('agent-mode-active') || state.activeTab === 'tab6') {
-        return;
-      }
-
-      // Check widescreen desktop viewport (Docking only on wide displays >= 1360px)
-      if (!kpiBar || !kpiWrapper || window.innerWidth < 1360) {
-        if (!isCompactClean) {
-          if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
-          cards.forEach((c, i) => {
-            if (!c) return;
-            c.style.transform = '';
-            c.style.opacity = '';
-            c.classList.remove('is-beam-morph', 'is-docked-rail');
-            const snake = el(`snake${i}`);
-            if (snake) snake.style.opacity = '0';
-          });
-          tabContents.forEach(tc => {
-            tc.style.transform = '';
-          });
-          isCompactClean = true;
-        }
-        return; // Zero overhead on tablet/mobile scroll!
-      }
-      isCompactClean = false;
-
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-
-      if (canvas && ctx) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-      }
-
-      if (cards.length < 4 || !cards[0]) return;
-
-      if (!cachedMetrics) measureMetrics();
-      if (!cachedMetrics) return;
-
-      const { scrollStart, scrollEnd, wrapperLeft, wrapperTop, colWidth } = cachedMetrics;
-
-      if (currentY <= scrollStart || window.innerWidth < 1360) {
-        cards.forEach(c => {
-          if (!c) return;
-          c.style.transform = '';
-          c.style.opacity = '';
-          c.style.transformOrigin = 'center top';
-          c.classList.remove('is-beam-morph', 'is-docked-rail');
-        });
-        tabContents.forEach(tc => {
-          tc.style.transform = '';
-        });
-        return;
-      }
-
-      // Calculate continuous scroll alpha (0.0 at scrollStart to 1.0 at scrollEnd)
-      const alpha = Math.min(1.0, (currentY - scrollStart) / (scrollEnd - scrollStart));
-      const isRight = (dockSide === 'right');
-
-      // ─── DYNAMIC TAB SLIDE (GPU-Accelerated 60/120fps smooth glide to make room for vertical KPI rail) ───
-      const tSlide = Math.max(0, Math.min(1, (alpha - 0.05) / 0.45));
-      const pSlide = smootherstep(tSlide);
-      const railMargin = 16;
-      const dockedCardW = 205;
-      const dockedEdge = railMargin + dockedCardW + 18; // 16 + 205 + 18 = 239px (Tight, tailored 18px gap)
-      const clearanceNeeded = Math.max(0, dockedEdge - wrapperLeft);
-      const maxOffset = clearanceNeeded; // Exact precision offset with zero excessive void
-      const slideX = isRight ? (-maxOffset * pSlide) : (maxOffset * pSlide);
-
-      tabContents.forEach(tc => {
-        if (pSlide > 0.001) {
-          tc.style.transform = `translate3d(${slideX.toFixed(2)}px, 0, 0)`;
-        } else {
-          tc.style.transform = '';
-        }
-      });
-
-      const maxCardH = Math.max(...cards.map(c => c ? c.offsetHeight : 112));
-      const cardH = maxCardH; // Dynamic based on actual content
-      const cardW = colWidth;
-      const gap = 19.2;
-      const startY = 88; // Top rail baseline below nav
-      const slotSpacing = cardH + 14; // Tight, crisp 14px visual gap between cards
-
-      // Bounding span of all 4 cards in the resting horizontal row
-      const spanLeft = wrapperLeft;
-      const spanRight = wrapperLeft + 3 * (cardW + gap) + cardW;
-      const initLen = spanRight - spanLeft;
-
-      // Final span of all 4 cards along the vertical edge rail
-      const railX = isRight ? (window.innerWidth - railMargin) : railMargin;
-      const finalRailSpan = 3 * slotSpacing + cardH;
-
-      const topY = (wrapperTop - currentY) + 3; // Center Y of 6px top border
-      const R = 28; // Smooth corner bend radius
-
-      // Total track distance for the single unified snake line
-      const startX = isRight ? spanRight : spanLeft;
-      const cornerX = isRight ? (railX - R) : (railX + R);
-      const L1 = Math.max(1, Math.abs(startX - cornerX));
-      const L2 = (Math.PI / 2) * R; // 90° corner fillet arc
-      const bottomSlotY = startY + 3 * slotSpacing + cardH;
-      const L3 = Math.max(1, bottomSlotY - (topY + R));
-      const totalPathDist = L1 + L2 + L3;
-
-      function getTrackPoint(d) {
-        if (d <= L1) {
-          // 1. Horizontal track along top grid
-          const x = isRight ? (startX + d) : (startX - d);
-          return { x, y: topY };
-        } else if (d <= L1 + L2) {
-          // 2. Smooth 90° Corner Fillet (Flexes naturally like a rope/snake!)
-          const arcDist = d - L1;
-          const angle = (arcDist / L2) * (Math.PI / 2);
-          const cx = isRight ? (railX - R) : (railX + R);
-          const cy = topY + R;
-          const x = isRight ? (cx + R * Math.sin(angle)) : (cx - R * Math.sin(angle));
-          const y = cy - R * Math.cos(angle);
-          return { x, y };
-        } else {
-          // 3. Vertical rail track down the edge
-          const vertDist = d - (L1 + L2);
-          return { x: railX, y: (topY + R) + vertDist };
-        }
-      }
-
-      // Draw Bold 6px Unified Single Snake Ribbon on Canvas (120 FPS GPU Streamlined)
-      function drawUnifiedSnakeRibbon(sHead, sTail, alphaGlow) {
-        if (!ctx || sHead <= sTail) return;
-        const numPts = 24; // Streamlined 24-point spline for ultra-fast GPU throughput
-        const pts = [];
-        for (let k = 0; k <= numPts; k++) {
-          const dist = sTail + (sHead - sTail) * (k / numPts);
-          pts.push(getTrackPoint(dist));
-        }
-
-        ctx.save();
-        ctx.scale(dpr, dpr);
-        ctx.globalAlpha = Math.max(0, Math.min(1, alphaGlow));
-
-        const isDark = document.body.classList.contains('dark');
-        const tealColor = isDark ? '#2dd4bf' : '#0d9488';
-
-        ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
-        ctx.strokeStyle = tealColor;
-        ctx.lineWidth = 6.0;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.stroke();
-
-        ctx.restore();
-      }
-
-      // ═══ 5-PHASE TWO-AXIS SEQUENTIAL WATER-DROPLET RELEASE & SHORTENING SNAKE ENGINE ═══
-      if (alpha <= 0.28) {
-        // PHASE 1 (Horizontal Axis): Sequential Droplet Fold
-        const foldProgress = [0, 0, 0, 0];
-
-        cards.forEach((card, i) => {
-          const foldOrder = isRight ? (cards.length - 1 - i) : i;
-          const foldStart = foldOrder * 0.055;
-          const foldEnd = foldStart + 0.09;
-          const tFold = Math.max(0, Math.min(1, (alpha - foldStart) / (foldEnd - foldStart)));
-          const pFold = smootherstep(tFold);
-          foldProgress[i] = pFold;
-
-          const scaleY = 1.0 - (1.0 - 0.05) * pFold;
-          card.style.transformOrigin = 'center top';
-          card.style.transform = `translate3d(0, 0, 0) scaleY(${scaleY})`;
-          card.style.opacity = '1';
-          card.classList.remove('is-docked-rail');
-
-          if (pFold > 0.35) {
-            card.classList.add('is-beam-morph');
-          } else {
-            card.classList.remove('is-beam-morph');
-          }
-        });
-
-        // Dynamic Horizontal Line Growth / Shortening as cards fold/unfold one by one
-        const totalFolded = foldProgress[0] + foldProgress[1] + foldProgress[2] + foldProgress[3];
-        if (totalFolded > 0.15) {
-          const uGlide = smootherstep(Math.max(0, (alpha - 0.15) / 0.13));
-          const sHead = (L1 * 0.4) * uGlide;
-          const curLen = Math.min(initLen, (colWidth + gap) * totalFolded);
-          const sTail = sHead - curLen;
-          drawUnifiedSnakeRibbon(sHead, sTail, Math.min(1.0, totalFolded / 1.5));
-        }
-
-      } else {
-        // PHASES 2-5 (Vertical Rail Axis): Snake Plunges to Bottom Slot, Drops Card 0 First, Then Stacks Upward!
-        const uPlunge = smootherstep(Math.min(1.0, (alpha - 0.28) / 0.22));
-        const sPlungeHead = totalPathDist * uPlunge;
-
-        const dropProgress = [0, 0, 0, 0];
-
-        cards.forEach((card, i) => {
-          const orderIndex = isRight ? (cards.length - 1 - i) : i;
-          const slotIndex = isRight ? i : (cards.length - 1 - i);
-
-          const dropStart = 0.44 + orderIndex * 0.125;
-          const dropEnd = dropStart + 0.125;
-          const tDrop = Math.max(0, Math.min(1, (alpha - dropStart) / (dropEnd - dropStart)));
-          const pDrop = smootherstep(tDrop);
-          dropProgress[orderIndex] = pDrop;
-
-          const naturalX = i * (colWidth + gap);
-          const dockedScreenX = isRight ? (window.innerWidth - dockedCardW - railMargin) : railMargin;
-          const dockedScreenY = startY + slotIndex * slotSpacing;
-
-          const totalDeltaX = dockedScreenX - (wrapperLeft + naturalX);
-          const totalDeltaY = dockedScreenY - (wrapperTop - currentY);
-
-          if (alpha < dropStart) {
-            card.style.opacity = '0';
-            card.classList.remove('is-beam-morph', 'is-docked-rail');
-          } else {
-            const scaleX = 0.04 + (1.0 - 0.04) * pDrop;
-            card.classList.add('is-docked-rail');
-            card.style.transformOrigin = isRight ? 'right center' : 'left center';
-            card.style.transform = `translate3d(${totalDeltaX}px, ${totalDeltaY}px, 0) scaleX(${scaleX})`;
-            card.style.opacity = pDrop.toFixed(3);
-            card.classList.remove('is-beam-morph');
-          }
-        });
-
-        // Dynamic Snake Line Shortening on the vertical rail:
-        const totalReleased = dropProgress[0] + dropProgress[1] + dropProgress[2] + dropProgress[3];
-        const unreleasedCount = Math.max(0, 4.0 - totalReleased);
-
-        let sHead = 0;
-        let curLen = 0;
-
-        if (alpha < 0.44) {
-          sHead = sPlungeHead;
-          const uTurn = smootherstep((alpha - 0.28) / 0.16);
-          curLen = initLen - (initLen - (4 * (cardH + slotSpacing * 0.25))) * uTurn;
-        } else {
-          sHead = totalPathDist - (totalReleased * slotSpacing * 0.95);
-          curLen = (cardH + slotSpacing * 0.25) * unreleasedCount;
-        }
-
-        const sTail = sHead - curLen;
-
-        if (curLen > 3 && alpha < 0.98) {
-          drawUnifiedSnakeRibbon(sHead, sTail, Math.min(1.0, unreleasedCount));
-        }
-      }
-
-      if (alpha >= 1.0) {
-        cards.forEach((card, i) => {
-          const slotIndex = isRight ? i : (cards.length - 1 - i);
-          const naturalX = i * (colWidth + gap);
-          const dockedScreenX = isRight ? (window.innerWidth - dockedCardW - railMargin) : railMargin;
-          const dockedScreenY = startY + slotIndex * slotSpacing;
-
-          const totalDeltaX = dockedScreenX - (wrapperLeft + naturalX);
-          const totalDeltaY = dockedScreenY - (wrapperTop - currentY);
-
-          card.classList.add('is-docked-rail');
-          card.style.transformOrigin = isRight ? 'right center' : 'left center';
-          card.style.transform = `translate3d(${totalDeltaX}px, ${totalDeltaY}px, 0) scale(1, 1)`;
-          card.style.opacity = '1';
-          card.classList.remove('is-beam-morph');
-        });
-      }
-    }
-
-    const capsule = el('controlCapsule');
-    
-    let isScrolledPast = false;
-
-    // Dynamically calculate and set height so CSS transition is perfectly smooth
-    // between collapsed (48px) and expanded (actual content height)
-    function applyCapsuleState(expanded) {
-      if (!capsule) return;
-      window.isUserExpanded = expanded;
-      const bodyCard = document.getElementById('capsuleBodyCard');
-      
-      if (expanded) {
-        capsule.classList.remove('is-collapsed');
-        capsule.classList.add('is-expanded');
-        // Explicitly set exact pixel height of the inner content so it wraps perfectly without dead space
-        if (bodyCard) {
-            capsule.style.height = (bodyCard.scrollHeight + 8) + 'px';
-        }
-        setTimeout(() => document.getElementById('skuSelect')?.focus(), 140);
-      } else {
-        capsule.classList.remove('is-expanded');
-        capsule.classList.add('is-collapsed');
-        const isMob = window.innerWidth <= 767;
-        capsule.style.height = isMob ? '72px' : '48px';
-      }
-    }
-
-    let autoCollapsedOnScroll = false;
-
-    function updateCapsuleScroll(y) {
-        if (!capsule) return;
-        
-        const collapseThreshold = 120;
-        const expandThreshold = 15;
-        const past = y > collapseThreshold;
-        
-        if (past !== isScrolledPast) {
-          isScrolledPast = past;
-          capsule.classList.toggle('is-floating', isScrolledPast);
-        }
-        
-        // 1. Smoothly collapse into floating pill on scroll down past controls
-        if (y > collapseThreshold && window.isUserExpanded && !autoCollapsedOnScroll) {
-          autoCollapsedOnScroll = true;
-          applyCapsuleState(false);
-        }
-        
-        // 2. Smoothly expand back to full controls when reaching the very top
-        if (y <= expandThreshold && !window.isUserExpanded && autoCollapsedOnScroll) {
-          autoCollapsedOnScroll = false;
-          applyCapsuleState(true);
-        }
-    }
-
-    window.renderKpiConveyorGlobal = renderKpiConveyor;
-    window.updateStickyPillGlobal = updateCapsuleScroll;
-      window.applyCapsuleStateGlobal = applyCapsuleState;
-
-    let isRafScheduled = false;
-
-    function onScrollFrame() {
-      if (!activeScrollAnim) {
-        const y = window.scrollY;
-        renderKpiConveyor(y);
-        updateCapsuleScroll(y);
-      }
-      isRafScheduled = false;
-    }
-
-    function handleScroll() {
-      if (!isRafScheduled && !activeScrollAnim) {
-        isRafScheduled = true;
-        requestAnimationFrame(onScrollFrame);
-      }
-    }
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('resize', () => {
-      initCanvas();
-      cachedMetrics = null;
-      isCompactClean = false;
-      handleScroll();
-      if (window.isUserExpanded) applyCapsuleState(true);
-    }, { passive: true });
-
-    initCanvas();
-    measureMetrics();
-    applyCapsuleState(window.scrollY <= 10);
-    renderKpiConveyor(window.scrollY);
+  function toggleSettings(open) {
+    el('assumePanel').hidden = !open;
+    el('assumeBtn').setAttribute('aria-expanded', String(open));
+    if (open) el('stockInput').focus();
+    else el('assumeBtn').focus();
   }
-
-  // ═══ FILTERS & DYNAMIC ISLAND MORPHING CONTROLLER ═══
-  function updateCollapsedSummary() {
-    const skuObj = state.config?.products?.find(p => p.sku_id === state.sku);
-    const skuFullLabel = skuObj ? `${skuObj.sku_id} — ${skuObj.name}` : state.sku;
-    const regionObj = state.config?.regions?.find(r => r.id === state.region);
-    const regionShort = state.region === 'ALL' ? 'National' : (regionObj ? regionObj.name.split(' ')[0] : state.region);
-
-    // Preset mapping
-    const presetNames = { 3: '3 Days (Air)', 7: '7 Days (Std)', 14: '14 Days (Rail)', 21: '21 Days (Sea)' };
-    const ltLabel = presetNames[state.leadTime] || `${state.leadTime} Days`;
-
-    const slPcts = { 'C': '90%', 'B': '95%', 'A': '98%' };
-    const slShort = `${slPcts[state.serviceLevel] || '98%'} SLA`;
-    const stockLabel = `${(state.stock || 0).toLocaleString()} Units`;
-
-    // Smart Floating Dynamic Island Pill (on scroll)
-    if (el('pillSku')) el('pillSku').textContent = skuFullLabel;
-    if (el('pillRegion')) el('pillRegion').textContent = regionShort;
-    if (el('pillLeadTime')) el('pillLeadTime').textContent = ltLabel;
-    if (el('pillSla')) el('pillSla').textContent = slShort;
-    if (el('pillStock')) el('pillStock').textContent = stockLabel;
-  }
-
-  window.isUserExpanded = true;
-  function setupCollapsibleFilterPanel() {
-      const capsule = el('controlCapsule');
-      const collapseBtn = el('capsuleCollapseBtn');
-      const editBtn = el('pillEditBtn');
-  
-      // Toggle Dynamic Island in-place
-      capsule?.addEventListener('click', (e) => {
-        // If user clicks anywhere on the collapsed pill, expand it
-        if (capsule.classList.contains('is-collapsed')) {
-          window.applyCapsuleStateGlobal(true);
-        }
-      });
-  
-      editBtn?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        window.applyCapsuleStateGlobal(true);
-      });
-  
-      collapseBtn?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        window.applyCapsuleStateGlobal(false);
-      });
-      
-      // Click outside to collapse IF floating overlay
-      document.addEventListener('click', (e) => {
-        if (window.isUserExpanded && capsule && capsule.classList.contains('is-floating') && !capsule.contains(e.target)) {
-          window.applyCapsuleStateGlobal(false);
-        }
-      });
-  
-      // Escape key collapses island back to pill
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && capsule?.classList.contains('is-expanded')) {
-          window.applyCapsuleStateGlobal(false);
-        }
-      });
-    }
-
-    function populateFilters(config) {
-    if (!config) return;
-
-    // SKU
-    const skuSel = el('skuSelect');
-    if (skuSel && config.products) {
-      skuSel.innerHTML = '';
-      config.products.forEach(p => {
-        const opt = document.createElement('option');
-        opt.value = p.sku_id;
-        opt.textContent = `${p.sku_id} — ${p.name}`;
-        skuSel.appendChild(opt);
-      });
-      skuSel.value = state.sku;
-    }
-
-    // Region
-    const regSel = el('regionSelect');
-    if (regSel && config.regions) {
-      regSel.innerHTML = '';
-      const allOpt = document.createElement('option');
-      allOpt.value = 'ALL';
-      allOpt.textContent = 'ALL — National Aggregation';
-      regSel.appendChild(allOpt);
-      config.regions.forEach(r => {
-        const opt = document.createElement('option');
-        opt.value = r.id;
-        opt.textContent = `${r.id} — ${r.name}`;
-        regSel.appendChild(opt);
-      });
-      regSel.value = state.region;
-    }
-
-    // Lead time
-    if (config.default_lead_time !== undefined) {
-      if (el('leadTimeSlider')) el('leadTimeSlider').value = config.default_lead_time;
-      state.leadTime = config.default_lead_time;
-      if (el('leadTimeValue')) el('leadTimeValue').textContent = `${state.leadTime} Days`;
-    }
-
-    // Initialize summary
-    updateCollapsedSummary();
-  }
-
-  const debouncedParamLoad = debounce(() => {
-    // Parameter changes (lead_time, service_level, stock) re-use same ML forecast
-    // but recompute KPI/impact server-side — so force a fresh fetch
-    loadForecast(false);
-  }, 80);
-
-  const debouncedSkuLoad = debounce(() => {
-    // SKU/region changes need fresh tab-specific data too
-    state.decompData = null;
-    state.festivalData = null;
-    state.regionalData = null;
-    state.fiData = null;
-    state.simData = null;
-    loadForecast(false);
-  }, 80);
 
   function setupFilters() {
-    // 1. SKU Selector
-    el('skuSelect')?.addEventListener('change', e => {
-      state.sku = e.target.value;
-      updateCollapsedSummary();
-      debouncedSkuLoad();
+    el('skuSelect').addEventListener('change', e => {
+      if (e.target.value) openProduct(e.target.value);
+      else switchTab('overview');
     });
-
-    // 2. Region Selector
-    el('regionSelect')?.addEventListener('change', e => {
+    el('regionSelect').addEventListener('change', e => {
       state.region = e.target.value;
-      updateCollapsedSummary();
-      debouncedSkuLoad();
+      syncControls();
+      refreshSoon();
+    });
+    bindNumber('stockInput', 'stock', 0, 10000000);
+    bindNumber('leadTimeInput', 'leadTime', 1, 30);
+    el('serviceLevelSelect').addEventListener('change', e => {
+      state.serviceLevel = e.target.value;
+      syncControls();
+      refreshSoon();
     });
 
-    // 3. Lead Time Slider & Preset Buttons (Two-Way Sync + Tick Highlights)
-    const slider = el('leadTimeSlider');
-    const valPill = el('leadTimeValue');
-    const presetBtns = $$('#leadTimePresets .segmented-btn');
+    el('assumeBtn').addEventListener('click', () => toggleSettings(el('assumePanel').hidden));
+    el('assumeClose').addEventListener('click', () => toggleSettings(false));
+    el('assumePanel').addEventListener('keydown', e => { if (e.key === 'Escape') toggleSettings(false); });
+    el('resetParamsBtn').addEventListener('click', () => {
+      Object.assign(state, START);
+      syncControls();
+      refreshSoon();
+      toast('Back to the starting values');
+    });
+    el('csvUpload').addEventListener('change', async e => {
+      const box = e.target;
+      if (box.files[0]) await uploadFile(box.files[0]);
+      box.value = '';   // so the same file can be chosen again after it is corrected
+    });
+  }
 
-    function updateLeadTimeUI(days) {
-      state.leadTime = days;
-      if (slider) slider.value = days;
-      if (valPill) valPill.textContent = `${days} Days`;
-      presetBtns.forEach(btn => {
-        const isMatch = parseInt(btn.dataset.val) === days;
-        btn.classList.toggle('is-selected', isMatch);
-        btn.classList.toggle('active', isMatch);
-      });
-      updateCollapsedSummary();
+  // ═══ YOUR OWN CSV ═══
+  const DATASET_KEY = 'ds-dataset';
+
+  // The server keeps an uploaded file for 30 minutes, so remember it for the same time
+  function restoreDataset() {
+    try {
+      const d = JSON.parse(localStorage.getItem(DATASET_KEY));
+      if (d && d.until > Date.now()) state.dataset = d;
+      else localStorage.removeItem(DATASET_KEY);
+    } catch (e) { /* private mode or damaged entry */ }
+    if (state.dataset) {
+      state.sku = state.dataset.skus[0];
+      setTimeout(dropDataset, state.dataset.until - Date.now());
     }
+  }
 
-    slider?.addEventListener('input', e => {
-      updateLeadTimeUI(parseInt(e.target.value));
-      debouncedParamLoad();
+  function dropDataset() {
+    if (!state.dataset) return;
+    state.dataset = null;
+    try { localStorage.removeItem(DATASET_KEY); } catch (e) { /* private mode */ }
+    fillProducts();
+    syncControls();
+    refresh();
+    toast('Your file has expired, so the sample data is back.');
+  }
+
+  function uploadMessage(text, bad = false) {
+    const m = el('uploadMsg');
+    m.textContent = text;
+    m.classList.toggle('ds-settings__msg--bad', bad);
+    m.hidden = !text;
+  }
+
+  // Reads the file in the browser first, so a wrong file gets a clear answer before anything is sent
+  function checkCsv(text) {
+    const cells = line => line.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+    const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
+    const head = cells(lines[0] || '');
+    const missing = ['date', 'sku_id', 'units_sold'].filter(c => !head.includes(c));
+    if (missing.length) return { error: `This file has no column called ${missing.join(', ')}. The first row must hold the column names.` };
+
+    const iDate = head.indexOf('date'), iSku = head.indexOf('sku_id');
+    const daysPerCode = {};
+    lines.slice(1).forEach(l => {
+      const c = cells(l);
+      const code = (c[iSku] || '').replace(/-/g, '').toUpperCase();
+      if (code) (daysPerCode[code] ??= new Set()).add(c[iDate]);
     });
-    slider?.addEventListener('change', debouncedParamLoad);
+    const known = (state.config?.products || []).map(p => p.sku_id).filter(id => daysPerCode[id]);
+    if (!known.length) return { error: 'None of the product codes match. Use codes SKU001 to SKU020 in the sku_id column.' };
+    const skus = known.filter(id => daysPerCode[id].size >= 90);
+    if (!skus.length) return { error: 'Each product needs at least 90 days of sales. No product in this file has that many.' };
+    const ignored = Object.keys(daysPerCode).length - skus.length;
+    return { skus, ignored };
+  }
 
-    presetBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        const days = parseInt(btn.dataset.val);
-        updateLeadTimeUI(days);
-        debouncedParamLoad();
-      });
-    });
+  async function uploadFile(file) {
+    if (!state.config) return;
+    if (!file.name.endsWith('.csv')) return uploadMessage('Please choose a file that ends in .csv.', true);
+    uploadMessage('Checking the file');
+    const check = checkCsv(await file.text());
+    if (check.error) return uploadMessage(check.error, true);
 
-    // 4. Service Level Unified Segmented Control
-    const segBtns = $$('#serviceLevelSegmented .segmented-btn');
-    const levelSelect = el('serviceLevelSelect');
-
-    function updateServiceLevelUI(lvl) {
-      state.serviceLevel = lvl;
-      if (levelSelect) levelSelect.value = lvl;
-      segBtns.forEach(btn => {
-        const isMatch = btn.dataset.val === lvl;
-        btn.classList.toggle('is-selected', isMatch);
-        btn.classList.toggle('active', isMatch);
-      });
-      updateCollapsedSummary();
-    }
-
-    segBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        updateServiceLevelUI(btn.dataset.val);
-        debouncedParamLoad();
-      });
-    });
-
-    levelSelect?.addEventListener('change', e => {
-      updateServiceLevelUI(e.target.value);
-      debouncedParamLoad();
-    });
-
-    // 5. Stock Input Stepper (- / + buttons)
-    const stockInput = el('stockInput');
-    const stockDec = el('stockDecBtn');
-    const stockInc = el('stockIncBtn');
-
-    function updateStock(val) {
-      const clamped = Math.max(0, val);
-      state.stock = clamped;
-      if (stockInput) stockInput.value = clamped;
-      updateCollapsedSummary();
-      debouncedParamLoad();
-    }
-
-    stockInput?.addEventListener('change', e => {
-      updateStock(parseInt(e.target.value) || 0);
-    });
-
-    stockDec?.addEventListener('click', () => {
-      const current = parseInt(stockInput?.value) || 0;
-      updateStock(current - 1000);
-    });
-
-    stockInc?.addEventListener('click', () => {
-      const current = parseInt(stockInput?.value) || 0;
-      updateStock(current + 1000);
-    });
-
-    // 6. Reset Defaults Button
-    el('resetParamsBtn')?.addEventListener('click', () => {
-      if (state.config) {
-        state.sku = state.config.products?.[0]?.sku_id || 'SKU001';
-        state.region = 'ALL';
-        state.leadTime = state.config.default_lead_time || 7;
-        state.serviceLevel = 'A';
-        state.stock = 25000;
-
-        if (el('skuSelect')) el('skuSelect').value = state.sku;
-        if (el('regionSelect')) el('regionSelect').value = state.region;
-        updateLeadTimeUI(state.leadTime);
-        updateServiceLevelUI(state.serviceLevel);
-        if (stockInput) stockInput.value = state.stock;
-
-        updateCollapsedSummary();
-        toast('Parameters reset to default', false);
-        debouncedParamLoad();
-      }
-    });
-
-    // 7. CSV Upload with File Name Feedback
-    el('csvUpload')?.addEventListener('change', async e => {
-      const file = e.target.files[0];
-      if (!file) return;
-      if (el('uploadText')) el('uploadText').textContent = file.name;
+    uploadMessage('Sending the file');
+    try {
       const form = new FormData();
       form.append('file', file);
-      try {
-        const res = await fetch('/api/upload-csv', { method: 'POST', body: form });
-        if (!res.ok) {
-          const err = await res.json();
-          toast(err.detail || 'Upload failed', true);
-          return;
-        }
-        const data = await res.json();
-        toast(`Uploaded: ${data.rows} rows, ${data.skus} SKUs (${data.date_range})`);
-        if (el('datasetNameText')) {
-          el('datasetNameText').textContent = `${file.name} · ${data.skus} SKUs`;
-        }
-        if (el('sumDataset')) {
-          el('sumDataset').textContent = `${file.name} (${data.skus} SKUs)`;
-        }
-        clearCachedData();
-        loadForecast();
-      } catch (err) {
-        toast('Upload error: ' + err.message, true);
-      }
-    });
+      const res = await fetch('/api/upload-csv', { method: 'POST', body: form });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return uploadMessage(typeof data.detail === 'string' ? data.detail : 'The server could not read this file.', true);
 
-    // 8. Collapsible Panel
-    setupCollapsibleFilterPanel();
+      const until = Date.now() + 29 * 60 * 1000;
+      state.dataset = { id: `file-${Date.now()}`, name: file.name, skus: check.skus, range: data.date_range.split(' to ').map(fmt.fullDay).join(' to '), until };
+      try { localStorage.setItem(DATASET_KEY, JSON.stringify(state.dataset)); } catch (e) { /* private mode */ }
+      setTimeout(dropDataset, until - Date.now());
 
-    // Range toggle (Tab 1)
-    $$('.range-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        $$('.range-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        state.historyRange = parseInt(btn.dataset.range);
-        if (state.forecastData) renderHeroChart();
-      });
-    });
+      state.sku = check.skus[0];
+      state.skuPicked = true;
+      state.abcData = null;
+      state.loadedKey = null;
+      fillProducts();
+      syncControls();
+      uploadMessage(`Using ${file.name}: ${data.rows} rows.${check.ignored ? ` ${check.ignored} product ${check.ignored === 1 ? 'code was' : 'codes were'} left out (unknown code or under 90 days of sales).` : ''}`);
+      if (state.activeTab === 'overview') switchTab('tab1');
+      else refresh();
+    } catch (err) {
+      uploadMessage('The file could not be sent. Check your connection and try again.', true);
+    }
   }
 
-  function clearCachedData() {
-    state.forecastData = null;
-    state.decompData = null;
-    state.festivalData = null;
-    state.abcData = null;
-    state.regionalData = null;
-    state.fiData = null;
-    state.simData = null;
-  }
-
-  // ═══ LOADING STATES ═══
+  // ═══ LOADING ═══
   function showLoading(containerId) {
     const c = el(containerId);
-    if (c) {
-      c.innerHTML = `
-        <div class="chart-shimmer">
-          <div class="shimmer-line w-60"></div>
-          <div class="shimmer-block"></div>
-          <div class="shimmer-line w-40"></div>
-        </div>
-      `;
-    }
+    if (!c) return;
+    window.ChartTheme?.dispose(containerId);
+    c.innerHTML = '<p class="ds-chart__msg">Loading</p>';
   }
 
-  function showKpiLoading() {
-    for (let i = 0; i < 4; i++) {
-      const card = el(`kpi${i}`);
-      if (card) {
-        card.innerHTML = `
-          <div class="kpi-skeleton">
-            <div class="kpi-sk-top">
-              <div class="kpi-sk-chip"></div>
-              <div class="kpi-sk-badge"></div>
-            </div>
-            <div class="kpi-sk-label"></div>
-            <div class="kpi-sk-val"></div>
-            <div class="kpi-sk-spark"></div>
-          </div>
-        `;
-      }
-    }
-  }
+  let detailsKey = null;
 
+  async function loadForecast() {
+    const sku = state.sku;
+    const key = `${settingsKey()}|${sku}`;
 
-  // ═══ MAIN FORECAST LOAD ═══
-  async function loadForecast(isInitial = false) {
-    if (isInitial || !state.forecastData) {
-      showKpiLoading();
-      showLoading('heroChart');
-      if (el('lastUpdated')) el('lastUpdated').textContent = 'Connecting to AI Inference Engine...';
+    // Trend, drivers and regions belong to one product, so drop them when it changes
+    const wanted = [state.dataset?.id, sku, state.region].join('|');
+    if (wanted !== detailsKey) {
+      detailsKey = wanted;
+      state.decompData = state.regionalData = state.fiData = null;
     }
 
-    const promise = API.get(`/api/forecast?${_qs()}`);
-    activeForecastPromise = promise;
+    if (state.loadedKey === key) return drawActive();
+    if (state.activeTab === 'tab1') showForecastLoading();
 
+    const still = () => key === `${settingsKey()}|${state.sku}`;
     try {
-      const data = await promise;
-      // Guard against stale race condition if a newer request was dispatched
-      if (activeForecastPromise !== promise && activeForecastPromise !== null) return;
-
+      const data = await getForecast(sku);
+      if (!still()) return;
       state.forecastData = data;
-      _forecastRetryCount = 0;
-      renderKpiBar();
-      renderHeroChart();
-      renderSkuInfo();
-      renderLastUpdated();
-
-      // Initialize Tab 4 baseline simulation data so it displays immediately
-      if (state.forecastData?.impact_data) {
-        state.simData = {
-          base_trajectory: state.forecastData.impact_data.inventory_trajectory,
-          sim_impact: state.forecastData.impact_data,
-          eff_lt: state.leadTime,
-          eff_dem_scale: 1.0,
-        };
-      }
-
-      // Also load tab-specific data for visible tab
-      if (state.activeTab === 'tab1') {
-        if (!state.decompData) loadDecomp();
-        if (!state.festivalData) loadFestival();
-      }
-      if (state.activeTab === 'tab2') {
-        renderTab2();
-        if (!state.fiData) loadFeatureImportance();
-      }
-      if (state.activeTab === 'tab3') {
-        renderInventory();
-        if (!state.abcData) loadAbc();
-        if (!state.regionalData) loadRegional();
-      }
-      if (state.activeTab === 'tab4') {
-        renderSimSliders();
-        renderSimMetrics();
-        renderSimChart(false);
-      }
-      if (state.activeTab === 'tab5') {
-        renderTab5();
-      }
+      state.loadedKey = key;
+      state.simData = {
+        base_trajectory: data.impact_data.inventory_trajectory,
+        sim_impact: data.impact_data,
+        eff_lt: state.leadTime,
+        eff_dem_scale: 1.0,
+      };
+      drawActive();
     } catch (e) {
-      if (activeForecastPromise !== promise && activeForecastPromise !== null) return;
-      console.warn('Forecast fetch attempt failed:', e);
-      if (_forecastRetryCount < 3) {
-        _forecastRetryCount++;
-        if (!state.forecastData && el('lastUpdated')) {
-          el('lastUpdated').textContent = `Connecting to AI Inference Engine (${_forecastRetryCount}/3)...`;
-        }
-        setTimeout(() => loadForecast(isInitial), 2000);
-        return;
-      }
-
-      // If we already have valid data showing, do NOT destroy the UI cards!
-      if (!state.forecastData) {
-        if (el('lastUpdated')) {
-          el('lastUpdated').innerHTML = `<span style="color:var(--amber)">Server cold start. <a href="javascript:void(0)" onclick="window.DemandSenseApp?.retryLoad()" style="color:var(--teal);text-decoration:underline">Click to Retry</a></span>`;
-        }
-        for (let i = 0; i < 4; i++) {
-          const card = el(`kpi${i}`);
-          if (card) {
-            card.innerHTML = `
-              <div style="padding:14px 6px;text-align:center;color:var(--text3);font-size:0.75rem">
-                <span style="font-size:1.1rem;display:block;margin-bottom:3px">⏳</span>
-                Waking up
-              </div>
-            `;
-          }
-        }
-        const hero = el('heroChart');
-        if (hero) {
-          hero.innerHTML = `
-            <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:280px;color:var(--text2);gap:10px;text-align:center;padding:1rem">
-              <div style="font-size:1.6rem">⚡</div>
-              <div style="font-size:0.95rem;font-weight:600">Instance Warming Up (~15s)</div>
-              <div style="font-size:0.78rem;color:var(--text3);max-width:320px">The free cloud container was sleeping. Please click below to refresh data.</div>
-              <button class="export-btn primary" onclick="window.DemandSenseApp?.retryLoad()" style="font-size:0.8rem;padding:6px 18px;margin-top:4px">Retry Connection</button>
-            </div>
-          `;
-        }
-      }
-    } finally {
-      if (activeForecastPromise === promise) {
-        activeForecastPromise = null;
-      }
+      if (!still()) return;
+      console.warn('Forecast failed:', e);
+      state.loadedKey = null;
+      if (state.activeTab === 'tab1') showForecastProblem();
+      else toast('The server gave no forecast for this product. Please try again.', true);
     }
   }
 
-  // ═══ KPI BAR RENDERING ═══
-  function renderKpiBar() {
-    const kpis = state.forecastData?.kpi_bar?.kpis || [];
-    kpis.forEach((kpi, i) => {
-      const card = el(`kpi${i}`);
-      const deltaClass = kpi.favorable ? 'up' : (kpi.delta_pct === 0 ? 'neutral' : 'down');
-      const arrow = kpi.delta_pct > 0 ? '▲' : (kpi.delta_pct < 0 ? '▼' : '—');
-
-      // SVG sparkline
-      const spark = kpi.sparkline?.length > 2 ? generateSparkline(kpi.sparkline) : '';
-
-      card.innerHTML = `
-        <div class="kpi-header-row">
-          <div class="kpi-icon-chip ${kpi.chip_color}">${kpi.chip}</div>
-          <span class="kpi-delta ${deltaClass}">${arrow} ${Math.abs(kpi.delta_pct).toFixed(1)}%</span>
-        </div>
-        <div class="kpi-label">${kpi.label}</div>
-        <div class="kpi-value">${kpi.value_fmt}</div>
-        <div class="kpi-sparkline">${spark}</div>
-      `;
-    });
-  }
-
-  function generateSparkline(values) {
-    if (!values || values.length < 2) return '';
-    const w = 100, h = 22, pad = 2;
-    const min = Math.min(...values), max = Math.max(...values);
-    const range = max - min || 1;
-    const points = values.map((v, i) =>
-      `${pad + (i / (values.length - 1)) * (w - 2 * pad)},${pad + (1 - (v - min) / range) * (h - 2 * pad)}`
-    ).join(' ');
-
-    return `<svg width="100%" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-      <polyline fill="none" stroke="var(--teal)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${points}"/>
-    </svg>`;
-  }
-
-  // ═══ SKU INFO & DATA FRESHNESS ═══
-  function renderSkuInfo() {
-    const ds = state.forecastData?.data_summary;
-    if (ds) {
-      if (el('dataFreshness')) {
-        el('dataFreshness').innerHTML = `📅 Historical Baseline: <strong>${ds.data_start}</strong> → <strong>${ds.data_end}</strong> (1,095 days) · <strong>30-Day Forecast Window: Jan 01 → Jan 30, 2026</strong> · ${ds.total_skus} SKUs`;
-      }
-      if (el('datasetNameText')) {
-        el('datasetNameText').textContent = `Enterprise FMCG · ${ds.total_skus} SKUs · ${ds.total_days}d`;
-      }
-      if (el('sumDataset')) {
-        el('sumDataset').textContent = `Enterprise FMCG (${ds.total_skus} SKUs)`;
-      }
+  function drawActive() {
+    const tab = state.activeTab;
+    if (tab === 'tab1') renderForecast();
+    if (tab === 'tab3') {
+      renderInventory();
+      if (state.abcData) Charts.abcTreemap('abcTreemap', state.abcData.table); else loadAbc();
+      if (state.regionalData) Charts.mapChart('mapChart', state.regionalData.regions); else loadRegional();
     }
-    updateCollapsedSummary();
+    if (tab === 'tab4') {
+      renderSimSliders();
+      renderSimMetrics();
+      renderSimChart(false);
+    }
+    if (tab === 'tab5') renderTab5();
   }
 
-  function renderLastUpdated() {
+  // ═══ FORECAST SCREEN ═══
+  const METHOD_NAMES = {
+    ExponentialSmoothing: 'Holt-Winters (exponential smoothing)',
+    MovingAverage_14d: '14-day moving average',
+  };
+  // Keeps "4-Pack" on one line in the heading
+  const unbroken = s => s.replace(/-/g, '-\u2060');
+  const methodName = n => METHOD_NAMES[n] || n;
+
+  function productName() {
+    return state.forecastData?.sku_info?.name || products().find(p => p.sku_id === state.sku)?.name || state.sku;
+  }
+
+  function showForecastLoading() {
+    const name = products().find(p => p.sku_id === state.sku)?.name || state.sku;
+    el('fcTitle').textContent = `Loading the forecast for ${name}`;
+    el('fcLead').textContent = state.dataset ? 'Five methods are being tested on your own file. This can take a minute or more.' : '';
+    el('fcProblem').hidden = true;
+    el('fcBody').hidden = true;
+  }
+
+  function showForecastProblem() {
+    el('fcTitle').textContent = 'The forecast did not load';
+    el('fcLead').textContent = '';
+    el('fcBody').hidden = true;
+    el('fcProblem').hidden = false;
+    el('fcProblem').innerHTML = `<h2 class="ds-h2">No answer for this product</h2>
+      <p>The free server sleeps when nobody is using it, and waking it can take about a minute. Wait a moment, then try again.</p>
+      <button type="button" class="ds-btn ds-btn--main" id="fcRetry">Try again</button>`;
+    el('fcRetry').addEventListener('click', loadForecast);
+  }
+
+  // Turns the API's stock numbers into one decision in plain words
+  function decide(i) {
+    const days = i.inventory_trajectory || [];
+    const outIdx = days.findIndex(d => d.projected_stock <= 0);
+    const out = outIdx >= 0 ? days[outIdx].date : null;
+    const by = orderDate(i);
+    const start = days[0]?.date;
+    const qty = i.recommended_po_qty_units || 0;
+    const lead = `Delivery takes ${i.lead_time_days} ${i.lead_time_days === 1 ? 'day' : 'days'}`;
+    const when = by === start ? 'now' : `by ${fmt.day(by)}`;
+
+    if (out) {
+      const arrives = addDays(by, i.lead_time_days);
+      const gap = daysBetween(out, arrives);
+      const result = gap < 0 ? `before stock runs out on ${fmt.day(out)}`
+        : gap === 0 ? 'the day stock runs out'
+        : `${gap} ${gap === 1 ? 'day' : 'days'} after stock runs out`;
+      return {
+        out, tone: 'risk', tag: i.current_stock_units <= 0 ? 'Out of stock' : `Runs out ${fmt.day(out)}`,
+        title: `Order ${fmt.num(qty)} units ${when}`,
+        why: `${lead}, so an order placed on ${fmt.day(by)} arrives on ${fmt.day(arrives)}, ${result}.`,
+      };
+    }
+    if (by && qty > 0) return {
+      out, tone: 'warn', tag: `Low from ${fmt.day(by)}`,
+      title: `Order ${fmt.num(qty)} units ${when}`,
+      why: `Stock lasts all ${days.length} days, but falls to the reorder point on ${fmt.day(by)}. ${lead}.`,
+    };
+    if (by) return {
+      out, tone: 'warn', tag: `Low from ${fmt.day(by)}`,
+      title: 'No order suggested yet',
+      why: `Stock falls to the reorder point on ${fmt.day(by)}, but still covers ${days.length} days of demand plus safety stock.`,
+    };
+    return {
+      out, tone: 'ok', tag: 'Enough stock',
+      title: 'No order needed',
+      why: `Stock stays above the reorder point for all ${days.length} days.`,
+    };
+  }
+
+  function renderForecast() {
     const d = state.forecastData;
-    if (!d) return;
-    const name = d.forecast_res?.winning_model_name || 'Auto-ML';
-    const now = new Date().toLocaleTimeString();
-    el('lastUpdated').textContent = `Last updated ${now} · Winner: ${name} · ${d.data_summary?.total_days || '—'} days of data`;
+    const i = d.impact_data;
+    const res = d.forecast_res;
+    const days = i.inventory_trajectory;
+    const name = productName();
+    const place = state.region === 'ALL' ? '' : ` in ${regionName()}`;
+    const plan = decide(i);
+
+    el('fcProblem').hidden = true;
+    el('fcBody').hidden = false;
+    el('fcTitle').textContent = `Expect to sell ${fmt.num(i.total_30d_forecast_units)} units of ${unbroken(name)}${place} in the next ${days.length} days`;
+    el('fcLead').textContent = `That is about ${fmt.num(i.avg_daily_forecast)} a day over the first ${i.lead_time_days} days. `
+      + (i.current_stock_units <= 0 ? 'There is no stock to sell.'
+        : plan.out ? `${fmt.num(i.current_stock_units)} units in stock will run out on ${fmt.day(plan.out)}.`
+        : `${fmt.num(i.current_stock_units)} units in stock will last past ${fmt.day(days[days.length - 1].date)}.`);
+
+    el('fcDecision').innerHTML = `
+      <span class="ds-tag ds-tag--${plan.tone}">${plan.tag}</span>
+      <h2 class="ds-decision__title">${plan.title}</h2>
+      <p class="ds-decision__why">${plan.why}</p>
+      ${i.recommended_po_qty_units > 0 ? '<button type="button" class="ds-btn ds-btn--main" id="fcOrderBtn">Review the order</button>' : ''}
+      <dl class="ds-defs">
+        <div><dt>Days of stock left</dt><dd>${i.days_of_supply}</dd><dd class="ds-defs__what">Units in stock divided by expected daily sales.</dd></div>
+        <div><dt>Reorder point</dt><dd>${fmt.num(i.reorder_point_units)}</dd><dd class="ds-defs__what">Place an order when stock falls to this level.</dd></div>
+        <div><dt>Safety stock</dt><dd>${fmt.num(i.safety_stock_units)}</dd><dd class="ds-defs__what">Extra units kept for busy days or late deliveries.</dd></div>
+      </dl>`;
+    el('fcOrderBtn')?.addEventListener('click', () => switchTab('tab5'));
+
+    renderHeroChart();
+    renderDaily(res.winning_forecast);
+    renderMethods(res);
+    drawOpenDetails();
   }
 
-  // ═══ TAB 1 CHARTS ═══
+  // For a single region the API scales the forecast but not its range, so the range would be wrong there
+  function rangeIsUsable() { return state.region === 'ALL'; }
+
   function renderHeroChart() {
     const d = state.forecastData;
     if (!d) return;
+    const all = d.chart_history || [];
+    const history = state.historyRange > 0 ? all.slice(-state.historyRange) : all;
+    const forecast = d.forecast_res.winning_forecast;
+    const range = rangeIsUsable();
 
-    let history = d.chart_history || [];
-    if (state.historyRange > 0) {
-      history = history.slice(-state.historyRange);
+    el('fcBandKey').hidden = !range;
+    el('fcRangeNote').textContent = range
+      ? 'The method expects about 19 days in 20 to fall inside the likely range.'
+      : `The ${regionName()} forecast is the all-India forecast scaled by the region's share of past sales. No likely range is shown, because it is only worked out for All India.`;
+
+    const peak = forecast.reduce((a, b) => b.predicted_units > a.predicted_units ? b : a);
+    el('heroChart').setAttribute('aria-label', `Line chart of daily sales and forecast for ${productName()}. The highest forecast is ${fmt.num(peak.predicted_units)} units on ${fmt.day(peak.date)}. The daily numbers are in the table below.`);
+    if (typeof echarts === 'undefined') {
+      el('heroChart').innerHTML = '<p class="ds-chart__msg">The chart could not load. The daily numbers are in the table below.</p>';
+      return;
     }
-
-    Charts.heroChart('heroChart', history, d.forecast_res.winning_forecast, d.impact_data, state.festivalData?.festivals, state.festivalFilter);
-
-    // Dynamic subtitle
-    const subtitle = el('tab1Subtitle');
-    if (d.forecast_res?.winning_model_name) {
-      subtitle.textContent = `${d.forecast_res.winning_model_name} Winning Model · 30-Day Forward Forecast: Jan 01 → Jan 30, 2026 · MAPE ${d.forecast_res.winning_metrics.mape.toFixed(2)}%`;
-    }
+    Charts.heroChart('heroChart', history, forecast, range);
   }
 
-  async function loadDecomp() {
-    showLoading('decompTrend');
-    showLoading('decompSeasonal');
-    showLoading('decompResidual');
+  function renderDaily(forecast) {
+    const range = rangeIsUsable();
+    el('fcDaily').innerHTML = `<table class="ds-table">
+      <thead><tr><th scope="col">Day</th><th scope="col" class="ds-num">Forecast</th>${range ? '<th scope="col" class="ds-num">Low</th><th scope="col" class="ds-num">High</th>' : ''}</tr></thead>
+      <tbody>${forecast.map(f => `<tr><td>${fmt.day(f.date)}</td><td class="ds-num ds-strong">${fmt.num(f.predicted_units)}</td>${range ? `<td class="ds-num">${fmt.num(f.lower_bound)}</td><td class="ds-num">${fmt.num(f.upper_bound)}</td>` : ''}</tr>`).join('')}</tbody></table>`;
+  }
+
+  function renderMethods(res) {
+    const used = res.winning_model_name;
+    const error = res.winning_metrics.mape;
+    el('fcError').innerHTML = `When tested on the last 60 days of ${state.region === 'ALL' ? '' : 'all-India '}sales, the daily forecast was off by <strong>${error.toFixed(2)}%</strong> on average. This measure is called MAPE. Lower is better, so the method with the lowest error is used.`;
+    el('leaderboardTable').innerHTML = `<table class="ds-table">
+      <thead><tr><th scope="col">Method</th><th scope="col" class="ds-num">Average error (MAPE)</th><th scope="col"><span class="ds-sr">Details</span></th></tr></thead>
+      <tbody>${res.leaderboard.map((m, n) => `<tr>
+        <td>${fmt.esc(methodName(m.model_name))}${m.model_name === used ? ' <span class="ds-tag ds-tag--ok">Used here</span>' : ''}</td>
+        <td class="ds-num">${(m.mape ?? 0).toFixed(2)}%</td>
+        <td class="ds-num"><button type="button" class="ds-link" data-method="${n}" aria-label="Details for ${fmt.esc(methodName(m.model_name))}">Details</button></td>
+      </tr>`).join('')}</tbody></table>`;
+  }
+
+  function openMethod(m) {
+    DetailDrawer.open(methodName(m.model_name), `<p class="ds-note" style="margin-bottom:12px">Tested on the last 60 days of sales. Lower is better for every measure.</p>`
+      + DetailDrawer.buildMetricTable([
+        { label: 'Average error in % (MAPE)', value: `${(m.mape ?? 0).toFixed(2)}%` },
+        { label: 'Total error as % of total sales (WAPE)', value: `${(m.wape ?? 0).toFixed(2)}%` },
+        { label: 'Average error in units (MAE)', value: fmt.num(m.mae) },
+        { label: 'Error that counts big misses more (RMSE)', value: fmt.num(m.rmse) },
+      ]));
+  }
+
+  // The three extra sections load only when somebody opens them
+  function drawOpenDetails() {
+    if (el('moreTrend').open) drawTrend();
+    if (el('moreDrivers').open) drawDrivers();
+    if (el('moreFestivals').open) drawFestivals();
+    el('moreFestivals').hidden = !!state.dataset;
+  }
+
+  async function drawTrend() {
+    const ids = ['decompTrend', 'decompSeasonal', 'decompResidual'];
+    const key = detailsKey;
     try {
-      state.decompData = await API.get(`/api/decomposition?sku=${state.sku}&region=${state.region}&_t=${Date.now()}`);
+      if (!state.decompData) {
+        ids.forEach(showLoading);
+        const data = await API.get(`/api/decomposition?sku=${state.sku}&region=${state.region}`);
+        if (key !== detailsKey) return;
+        state.decompData = data;
+      }
       const { dates, trend, seasonal, residual } = state.decompData;
-      Charts.decompChart('decompTrend', 'decompSeasonal', 'decompResidual', dates, trend, seasonal, residual);
+      Charts.decompChart(...ids, dates, trend, seasonal, residual);
     } catch (e) {
-      el('decompTrend').innerHTML = `<div style="color:var(--text3);padding:20px">Decomposition unavailable</div>`;
+      if (key === detailsKey) el(ids[0]).innerHTML = '<p class="ds-chart__msg">The trend did not load. Close and open this section to try again.</p>';
     }
   }
 
-  async function loadFestival() {
-    showLoading('festivalChart');
+  async function drawDrivers() {
+    const key = detailsKey;
+    const used = state.forecastData.forecast_res.winning_model_name;
+    el('fcDriversNote').textContent = used === 'XGBoost'
+      ? 'XGBoost makes the forecast shown above. The bars show how much it uses each piece of information.'
+      : `The forecast above comes from ${methodName(used)}, not XGBoost. The bars show how much XGBoost would use each piece of information.`;
     try {
-      state.festivalData = await API.get(`/api/festival-impact?sku=${state.sku}&_t=${Date.now()}`);
-      Charts.festivalChart('festivalChart', state.festivalData.festivals, (festName) => {
-        state.festivalFilter = state.festivalFilter === festName ? null : festName;
-        renderHeroChart();
-      });
-    } catch (e) {
-      el('festivalChart').innerHTML = `<div style="color:var(--text3);padding:20px">Festival data unavailable</div>`;
-    }
-  }
-
-  // ═══ TAB 2: AUTO-ML ═══
-  function renderTab2() {
-    const d = state.forecastData;
-    if (!d) return;
-    renderLeaderboard(d.forecast_res.leaderboard, d.forecast_res.winning_model_name);
-    renderRadar(d.forecast_res.radar || [], d.forecast_res.leaderboard, d.forecast_res.winning_model_name);
-    renderScatter(d.forecast_res.leaderboard, d.chart_history, d.forecast_res.winning_forecast);
-  }
-
-  function renderLeaderboard(leaderboard, winner) {
-    const rows = leaderboard.map(m => {
-      const isW = m.model_name === winner;
-      return `<tr class="${isW ? 'winner' : ''}" style="cursor:pointer" onclick="DetailDrawer.open('Model: ${m.model_name}', DetailDrawer.buildMetricTable([{label:'MAPE',value:'${(m.mape ?? 0).toFixed(4)}%'},{label:'RMSE',value:'${(m.rmse ?? 0).toFixed(2)}'},{label:'MAE',value:'${(m.mae ?? 0).toFixed(2)}'},{label:'WAPE',value:'${(m.wape ?? 0).toFixed(4)}%'},{label:'Fit Time',value:'${(m.fit_time_sec ?? 0).toFixed(2)}s'}]))">
-        <td>${isW ? '🏆 ' : ''}${m.model_name}</td>
-        <td>${(m.mape ?? 0).toFixed(2)}%</td>
-        <td>${(m.rmse ?? 0).toFixed(1)}</td>
-        <td>${(m.mae ?? 0).toFixed(1)}</td>
-        <td>${(m.wape ?? 0).toFixed(2)}%</td>
-      </tr>`;
-    }).join('');
-
-    el('leaderboardTable').innerHTML = `<table class="data-table">
-      <thead><tr><th>Model</th><th>MAPE ↓</th><th>RMSE ↓</th><th>MAE ↓</th><th>WAPE ↓</th></tr></thead>
-      <tbody>${rows}</tbody>
-    </table>`;
-
-    const wm = leaderboard.find(m => m.model_name === winner);
-    el('winnerBanner').className = 'badge healthy';
-    el('winnerBanner').innerHTML = `🏆 ${winner} wins — MAPE ${(wm?.mape ?? 0).toFixed(2)}%`;
-  }
-
-  function renderRadar(radarData, leaderboard, winner) {
-    Charts.radarChart('radarChart', radarData, leaderboard, winner);
-  }
-
-  async function loadFeatureImportance() {
-    showLoading('fiChart');
-    try {
-      state.fiData = await API.get(`/api/feature-importance?sku=${state.sku}&region=${state.region}&_t=${Date.now()}`);
+      if (!state.fiData) {
+        showLoading('fiChart');
+        const data = await API.get(`/api/feature-importance?sku=${state.sku}&region=${state.region}`);
+        if (key !== detailsKey) return;
+        state.fiData = data;
+      }
       Charts.featureImportanceChart('fiChart', state.fiData.features);
     } catch (e) {
-      el('fiChart').innerHTML = `<div style="color:var(--text3);padding:20px">Feature importance unavailable</div>`;
+      if (key === detailsKey) el('fiChart').innerHTML = '<p class="ds-chart__msg">This chart did not load. Close and open this section to try again.</p>';
     }
-
-    // Also render Tab 2 leaderboard/radar/scatter if data available
-    if (state.forecastData) renderTab2();
   }
 
-  function renderScatter(leaderboard, history, forecast) {
-    Charts.scatterChart('scatterChart', leaderboard, history, forecast);
+  async function drawFestivals() {
+    const sku = state.sku;
+    try {
+      const { festivals } = await API.get(`/api/festival-impact?sku=${sku}`);
+      if (sku !== state.sku) return;
+      el('festivalTable').innerHTML = `<table class="ds-table">
+        <thead><tr><th scope="col">Festival</th><th scope="col" class="ds-num">Effect on daily sales</th></tr></thead>
+        <tbody>${festivals.map(f => `<tr><td>${fmt.esc(f.festival)}</td><td class="ds-num">${f.change_pct > 0 ? '+' : ''}${f.change_pct ? `${f.change_pct}%` : 'No change'}</td></tr>`).join('')}</tbody></table>`;
+    } catch (e) {
+      el('festivalTable').textContent = 'The festival settings did not load. Close and open this section to try again.';
+    }
+  }
+
+  function setupForecastScreen() {
+    el('rangeToggles').addEventListener('click', e => {
+      const btn = e.target.closest('[data-range]');
+      if (!btn) return;
+      state.historyRange = +btn.dataset.range;
+      el('rangeToggles').querySelectorAll('[data-range]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      renderHeroChart();
+    });
+    el('leaderboardTable').addEventListener('click', e => {
+      const btn = e.target.closest('[data-method]');
+      if (btn) openMethod(state.forecastData.forecast_res.leaderboard[+btn.dataset.method]);
+    });
+    [['moreTrend', drawTrend], ['moreDrivers', drawDrivers], ['moreFestivals', drawFestivals]].forEach(([id, draw]) => {
+      el(id).addEventListener('toggle', () => { if (el(id).open && state.forecastData) draw(); });
+    });
   }
 
   // ═══ TAB 3: INVENTORY ═══
@@ -1527,8 +813,13 @@ let _forecastRetryCount = 0;
     reset:   { simLt: 0,  simDem: 0,   simPrc: 0,  simElast: -12, simPromo: 0 },
   };
 
+  let simReady = false;
+
   function renderSimSliders() {
-    // Attach slider event listeners
+    updateSimLabels();
+    if (simReady) return;   // attach the handlers only once
+    simReady = true;
+
     ['simLt', 'simDem', 'simPrc', 'simElast', 'simPromo'].forEach(id => {
       const slider = el(id);
       slider.addEventListener('input', () => updateSimLabels());
@@ -1551,8 +842,6 @@ let _forecastRetryCount = 0;
         runSimulation();
       });
     });
-
-    updateSimLabels();
   }
 
   function updateSimLabels() {
@@ -1750,51 +1039,6 @@ ${llm.model_rationale || 'N/A'}`;
   }
 
 
-  // ═══ PROACTIVE AGENT BRIEFING & ALERT BANNER ═══
-  async function checkProactiveAgentBrief() {
-    const banner = el('agentAlertBanner');
-    const alertText = el('agentAlertText');
-    const actionBtn = el('agentAlertAction');
-    const dismissBtn = el('agentAlertDismiss');
-    const fabBadge = el('aiFabBadge');
-    if (!banner || !alertText) return;
-
-    try {
-      const res = await fetch('/api/agent/brief', { method: 'POST' });
-      if (!res.ok) return;
-      const data = await res.json();
-
-      if (data.critical_skus && data.critical_skus.length > 0) {
-        const topSku = data.critical_skus[0];
-        alertText.innerHTML = `<strong>⚠️ AI Agent Alert:</strong> ${data.critical_skus.length} SKU${data.critical_skus.length > 1 ? 's' : ''} at immediate stockout risk (Top: <strong>${topSku.name}</strong>, ${topSku.days_of_supply} DOS). Total Portfolio Risk: <strong>₹${Number(data.total_risk_inr || 0).toLocaleString()}</strong>.`;
-        banner.style.display = 'flex';
-
-        if (fabBadge) {
-          fabBadge.style.display = 'block';
-          fabBadge.textContent = data.critical_skus.length;
-        }
-
-        if (actionBtn) {
-          actionBtn.onclick = () => {
-            if (window.openAgentBriefing) {
-              window.openAgentBriefing();
-            } else if (window.switchTab) {
-              window.switchTab('tab6');
-            }
-          };
-        }
-
-        if (dismissBtn) {
-          dismissBtn.onclick = () => {
-            banner.style.display = 'none';
-          };
-        }
-      }
-    } catch (e) {
-      console.warn('[Agent Brief] Proactive scan failed (offline or cold start):', e);
-    }
-  }
-
   // ═══ FOCUS MODAL ═══
   function setupModal() {
     const overlay = el('focusModal');
@@ -1816,12 +1060,6 @@ ${llm.model_rationale || 'N/A'}`;
   function openFocusModal(chartId) {
     const overlay = el('focusModal');
     const titles = {
-      hero: 'Historical vs. 30-Day AI Forecast',
-      decomp: 'Time-Series Decomposition',
-      festival: 'Festival Demand Impact',
-      radar: 'Performance Radar',
-      fi: 'Feature Importance (XGBoost)',
-      scatter: 'Actual vs. Predicted',
       inventory: 'Projected Stock Trajectory',
       map: 'Regional Demand Hubs',
       sim: 'Baseline vs. Simulated Trajectory',
@@ -1837,24 +1075,6 @@ ${llm.model_rationale || 'N/A'}`;
       if (!d) return;
 
       switch (chartId) {
-        case 'hero': {
-          let hist = d.chart_history || [];
-          if (state.historyRange > 0) hist = hist.slice(-state.historyRange);
-          Charts.heroChart('modalChart', hist, d.forecast_res.winning_forecast, d.impact_data, state.festivalData?.festivals, state.festivalFilter);
-          break;
-        }
-        case 'festival':
-          if (state.festivalData) Charts.festivalChart('modalChart', state.festivalData.festivals);
-          break;
-        case 'radar':
-          Charts.radarChart('modalChart', d.forecast_res.radar || [], d.forecast_res.leaderboard, d.forecast_res.winning_model_name);
-          break;
-        case 'fi':
-          if (state.fiData) Charts.featureImportanceChart('modalChart', state.fiData.features);
-          break;
-        case 'scatter':
-          Charts.scatterChart('modalChart', d.forecast_res.leaderboard, d.chart_history, d.forecast_res.winning_forecast);
-          break;
         case 'inventory':
           Charts.inventoryChart('modalChart', d.impact_data.inventory_trajectory, d.impact_data.safety_stock_units, d.impact_data.reorder_point_units);
           break;
@@ -1876,49 +1096,17 @@ ${llm.model_rationale || 'N/A'}`;
     }, 100);
   }
 
-  // ═══ RE-RENDER ACTIVE CHARTS ON THEME CHANGE ═══
+  // ═══ REDRAW AFTER A THEME CHANGE ═══
   function reRenderAllCharts() {
-    if (!window.ChartTheme) return;
-
-    ChartTheme.applyTheme(() => {
-      // Re-render ONLY the active tab's charts
-      if (state.activeTab === 'tab1') {
-        if (state.forecastData) renderHeroChart();
-        if (state.decompData) {
-          const { dates, trend, seasonal, residual } = state.decompData;
-          Charts.decompChart('decompTrend', 'decompSeasonal', 'decompResidual', dates, trend, seasonal, residual);
-        }
-        if (state.festivalData) {
-          Charts.festivalChart('festivalChart', state.festivalData.festivals, (festName) => {
-            state.festivalFilter = state.festivalFilter === festName ? null : festName;
-            renderHeroChart();
-          });
-        }
-      } else if (state.activeTab === 'tab2') {
-        if (state.forecastData) renderTab2();
-        if (state.fiData) Charts.featureImportanceChart('fiChart', state.fiData.features);
-      } else if (state.activeTab === 'tab3') {
-        renderInventory();
-        if (state.abcData) Charts.abcTreemap('abcTreemap', state.abcData.table);
-        if (state.regionalData) Charts.mapChart('mapChart', state.regionalData.regions);
-      } else if (state.activeTab === 'tab4') {
-        if (state.simData) renderSimChart(false);
-      } else if (state.activeTab === 'tab5') {
-        renderTab5();
-      }
+    window.ChartTheme?.applyTheme(() => {
+      if (state.forecastData && state.loadedKey && state.activeTab !== 'overview' && state.activeTab !== 'tab6') drawActive();
     });
-
-    renderKpiBar();
   }
 
-  // ═══ GLOBAL CONTROLLER EXPORT ═══
+  // ═══ SHARED WITH THE OTHER SCRIPTS ═══
   window.DemandSenseApp = {
-    retryLoad: () => {
-      clearCachedData();
-      loadForecast();
-    },
-    state,
-    switchTab
+    state, fmt, switchTab, products, getForecast, settingsKey, orderDate, openProduct, suggestProduct,
+    retryLoad: () => { state.loadedKey = null; refresh(); },
   };
 
   // ═══ BOOT ═══
@@ -1928,5 +1116,3 @@ ${llm.model_rationale || 'N/A'}`;
     init();
   }
 })();
-
-

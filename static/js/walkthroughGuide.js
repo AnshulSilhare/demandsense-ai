@@ -6,89 +6,41 @@
   'use strict';
 
   const GUIDE_DATA = {
-    tab1: {
-      id: 'tab1',
-      badge: 'Tab 1 of 5',
-      title: '📈 Demand Intelligence & Decomposition',
-      subtitle: 'Analyze high-precision 30-day forecast curves, seasonal cycles, and Indian festival uplift multipliers.',
-      heroIcon: '📈',
-      overview: 'This tab provides your core demand forecasting intelligence. It combines historical sales with machine learning forecasts, confidence intervals, and time-series decomposition.',
+    overview: {
+      id: 'overview',
+      badge: 'Screen 1 of 5',
+      title: 'Overview',
+      subtitle: 'Which products run out, when, and how much to order.',
+      heroIcon: '',
+      overview: 'Start here. The first line gives the main answer. The table lists every product, with the most urgent at the top.',
       steps: [
-        {
-          num: '1',
-          title: 'Top Parameter Control Suite',
-          icon: '🎛️',
-          text: 'Use the top bar to select any of the <strong>20 FMCG SKUs</strong> (Staples, Beverages, Personal Care), filter by <strong>5 Indian Regions</strong>, set your supplier <strong>Lead Time</strong> (1–30 days), and adjust <strong>Current Warehouse Stock</strong>.',
-          badge: 'Filter Controls'
-        },
-        {
-          num: '2',
-          title: 'Interactive 30-Day Demand Hero Chart',
-          icon: '📊',
-          text: 'The main chart plots 3 years of actuals alongside the <strong>30-day forward forecast</strong>. Use the <strong>dataZoom slider</strong> at the bottom to zoom into specific date ranges, and toggle <strong>80% and 95% Confidence Intervals</strong> in the legend to view uncertainty envelopes.',
-          badge: 'Interactive Chart'
-        },
-        {
-          num: '3',
-          title: 'Tri-Plot Time-Series Decomposition',
-          icon: '🔗',
-          text: 'Three synchronized sub-charts decompose sales into <strong>Underlying Trend</strong>, <strong>Weekly Seasonality</strong> (e.g. weekend vs weekday purchasing), and <strong>Residual Noise</strong>. Hover over any point to scrub across all three charts simultaneously.',
-          badge: 'Synced Crosshair'
-        },
-        {
-          num: '4',
-          title: 'Festival Uplift Multipliers',
-          icon: '🪔',
-          text: 'The engine models major Indian festivals (<strong>Diwali +45%</strong>, <strong>Holi +25%</strong>, <strong>Navratri +10%</strong>). Click any festival card to highlight that event period on the hero chart and inspect its ramp-up window.',
-          badge: 'Market Multipliers'
-        }
+        { num: '1', icon: '', badge: '', title: 'Read the headline', text: 'It counts the products that run out in the next 30 days and names the one to order first.' },
+        { num: '2', icon: '', badge: '', title: 'Scan the stock bars', text: 'The blue part shows the days your stock covers. The red part shows the days without stock.' },
+        { num: '3', icon: '', badge: '', title: 'Check the assumptions', text: 'The data has no stock counts, so every product starts with the same stock. Press <strong>Change</strong> to set your own stock, delivery time and service level.' },
+        { num: '4', icon: '', badge: '', title: 'Open a product', text: 'Press a product name to see its forecast and the reason for the suggested order.' },
       ],
-      proTip: '💡 <strong>Timeline Architecture:</strong> AI models train on 3 full years of historical FMCG actuals (Jan 2023 – Dec 2025) and generate an out-of-sample 30-day forward prediction for <strong>January 2026</strong>. When you upload custom data, the forward window automatically anchors to the days following your dataset latest date.'
+      proTip: 'All sales are generated sample data for Indian grocery and household products, not a real company.'
     },
 
-    tab2: {
-      id: 'tab2',
-      badge: 'Tab 2 of 5',
-      title: '🏆 Auto-ML Model Selection & Model Comparison',
-      subtitle: 'Evaluate 5 competing statistical and ML algorithms to understand why the winning model was selected.',
-      heroIcon: '🏆',
-      overview: 'DemandSense automatically runs a continuous model tournament across 5 distinct architectures to select the model with the lowest prediction error on your specific SKU.',
+    tab1: {
+      id: 'tab1',
+      badge: 'Screen 2 of 5',
+      title: 'Forecast',
+      subtitle: 'How much one product should sell, and what to do about it.',
+      heroIcon: '',
+      overview: 'The chart shows past sales in grey and the 30-day forecast in blue. The panel beside it turns the forecast into an order.',
       steps: [
-        {
-          num: '1',
-          title: 'The 5 Competing Models',
-          icon: '🤖',
-          text: 'The tournament trains <strong>Exponential Smoothing (Holt-Winters)</strong>, <strong>Seasonal + festival regression</strong>, <strong>SARIMAX</strong>, <strong>XGBoost Regressor</strong>, and a <strong>14-Day Moving Average</strong> baseline comparator.',
-          badge: 'Algorithm Suite'
-        },
-        {
-          num: '2',
-          title: '5-Axis Radar Arena Comparison',
-          icon: '🎯',
-          text: 'The interactive radar chart normalizes models across 5 operational dimensions: <strong>Accuracy (1 - MAPE)</strong>, <strong>Precision (1 - RMSE)</strong>, <strong>Stability</strong>, <strong>Fitting Speed</strong>, and <strong>Variance Control</strong>.',
-          badge: 'Radar Visualization'
-        },
-        {
-          num: '3',
-          title: 'Tournament Leaderboard Table',
-          icon: '📋',
-          text: 'Compare statistical metrics side-by-side: <strong>MAPE</strong> (Mean Absolute % Error — lower is better), <strong>RMSE</strong>, <strong>MAE</strong>, and <strong>WAPE</strong>. The gold badge marks the reigning tournament champion.',
-          badge: 'Metric Ranking'
-        },
-        {
-          num: '4',
-          title: 'XGBoost Feature Importance',
-          icon: '🧬',
-          text: 'Discover what external factors drive demand. Top drivers include <strong>lag_1 (yesterday sales)</strong>, <strong>is_monsoon (rainfall seasonality)</strong>, <strong>rolling_mean_7 (7-day velocity)</strong>, and <strong>is_salary_window</strong> (1st–5th of month shopping surge).',
-          badge: 'Model Explainability'
-        }
+        { num: '1', icon: '', badge: '', title: 'Read the chart', text: 'The shaded area is the likely range. The method expects about 19 days in 20 to fall inside it. Use the buttons to show more or less history.' },
+        { num: '2', icon: '', badge: '', title: 'Read the decision', text: 'It shows how much to order and by when. The three numbers under it explain why.' },
+        { num: '3', icon: '', badge: '', title: 'Check how far off it could be', text: 'Five methods were tested on the last 60 days of sales. The one with the lowest average error is used.' },
+        { num: '4', icon: '', badge: '', title: 'Look deeper if you need to', text: 'The last panel has the trend, the weekly pattern and the festival settings behind the sample data.' },
       ],
-      proTip: '💡 <strong>Pro Tip:</strong> A MAPE under 10% indicates excellent industrial forecasting accuracy. If MAPE exceeds 15%, consider increasing historical training data or accounting for stockout days.'
+      proTip: 'MAPE is the average error as a percentage of actual sales. Lower is better.'
     },
 
     tab3: {
       id: 'tab3',
-      badge: 'Tab 3 of 5',
+      badge: 'Screen 3 of 5',
       title: '📦 Inventory Control & Pareto ABC',
       subtitle: 'Calculate analytical Safety Stock, Reorder Points (ROP), and classify your entire portfolio by revenue.',
       heroIcon: '📦',
@@ -128,7 +80,7 @@
 
     tab4: {
       id: 'tab4',
-      badge: 'Tab 4 of 5',
+      badge: 'Screen 4 of 5',
       title: '🧪 What-If Scenario Simulator',
       subtitle: 'Stress-test supply chain resilience against price changes, marketing spikes, competitor shocks, and supplier delays.',
       heroIcon: '🧪',
@@ -168,7 +120,7 @@
 
     tab5: {
       id: 'tab5',
-      badge: 'Tab 5 of 5',
+      badge: 'Screen 5 of 5',
       title: '🚨 AI Prescriptive Insights & Executive Briefing',
       subtitle: 'Automated purchase orders, diagnostic alert banners, and 1-click executive decision downloads.',
       heroIcon: '🚨',
@@ -207,7 +159,8 @@
     }
   };
 
-  let activeGuideTab = 'tab1';
+  let activeGuideTab = 'overview';
+  let openedFrom = null;
 
   function el(id) { return document.getElementById(id); }
   function $$(sel) { return document.querySelectorAll(sel); }
@@ -219,11 +172,10 @@
      */
     open: function(tabId) {
       if (!tabId) {
-        // Look up active tab from DOM or fallback
-        const activeNavTab = document.querySelector('.nav-tab.active');
-        tabId = activeNavTab ? activeNavTab.getAttribute('data-tab') : 'tab1';
+        tabId = window.state?.activeTab;
       }
-      activeGuideTab = tabId;
+      activeGuideTab = GUIDE_DATA[tabId] ? tabId : 'overview';
+      openedFrom = document.activeElement;
 
       this.render();
 
@@ -231,6 +183,7 @@
       if (overlay) {
         overlay.classList.add('active');
         document.body.style.overflow = 'hidden';
+        el('guideClose')?.focus();
       }
     },
 
@@ -242,6 +195,7 @@
       if (overlay) {
         overlay.classList.remove('active');
         document.body.style.overflow = '';
+        openedFrom?.focus?.();
       }
     },
 
@@ -308,7 +262,7 @@
       if (bodyEl) {
         let html = `
           <div class="guide-overview-box">
-            <div class="guide-overview-icon">${data.heroIcon}</div>
+            ${data.heroIcon ? `<div class="guide-overview-icon">${data.heroIcon}</div>` : ''}
             <div class="guide-overview-text">${data.overview}</div>
           </div>
 
@@ -321,10 +275,10 @@
               <div class="guide-step-header">
                 <div class="guide-step-title-row">
                   <span class="guide-step-num">${step.num}</span>
-                  <span class="guide-step-icon">${step.icon}</span>
+                  ${step.icon ? `<span class="guide-step-icon">${step.icon}</span>` : ''}
                   <span class="guide-step-title">${step.title}</span>
                 </div>
-                <span class="guide-step-badge">${step.badge}</span>
+                ${step.badge ? `<span class="guide-step-badge">${step.badge}</span>` : ''}
               </div>
               <div class="guide-step-text">${step.text}</div>
             </div>
@@ -384,11 +338,8 @@
       if (gotItBtn) {
         gotItBtn.addEventListener('click', () => {
           // If the guide tab is different from active tab, switch dashboard to it
-          const navTabBtn = document.querySelector(`.nav-tab[data-tab="${activeGuideTab}"]`);
-          if (navTabBtn && !navTabBtn.classList.contains('active')) {
-            navTabBtn.click();
-          }
           WalkthroughGuide.close();
+          window.DemandSenseApp?.switchTab(activeGuideTab);
         });
       }
 

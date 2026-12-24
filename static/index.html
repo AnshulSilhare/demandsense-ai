@@ -6,462 +6,177 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>DemandSense AI - AI-Powered Inventory & Forecasting</title>
-<meta name="description" content="DemandSense AI - AI-Powered Inventory & Forecasting for Indian FMCG">
+<title>DemandSense AI - Demand forecast and stock planning</title>
+<meta name="description" content="DemandSense AI shows expected demand, which products will run out and what to order. Demo with generated Indian FMCG sample data.">
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 
-<!-- Fonts: Professional Enterprise Typography (Inter + DM Sans) -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,300&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 
 <!-- Apache ECharts -->
 <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
 
-<!-- App CSS -->
-<link rel="stylesheet" href="/static/css/styles.css?v=3.1.5">
-
-<!-- FOUC prevention: apply saved theme before paint -->
-<script>
-if(localStorage.getItem('ds-theme')==='dark'||(!localStorage.getItem('ds-theme')&&matchMedia('(prefers-color-scheme:dark)').matches)){document.documentElement.style.colorScheme='dark';document.body?.classList.add('dark')}
-</script>
+<!-- styles.css: old styles, still used by Stock, What-if, Order, Ask and the pop-ups. app.css: new styles. -->
+<link rel="stylesheet" href="/static/css/styles.css?v=4.0.0">
+<link rel="stylesheet" href="/static/css/app.css?v=4.0.0">
 </head>
-<body>
+<body class="ds">
+<script>
+/* Saved theme goes on before the first paint */
+try { if (localStorage.getItem('ds-theme') === 'dark') document.body.classList.add('dark'); } catch (e) {}
+</script>
 
-<!-- SVG Liquid Glass Optical Refraction Filter -->
-<svg style="position: absolute; width: 0; height: 0; pointer-events: none; overflow: hidden;" aria-hidden="true">
-  <defs>
-    <filter id="droplet-lens-refract" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-      <feTurbulence type="turbulence" baseFrequency="0.003 0.001" numOctaves="1" result="wave" />
-      <feDisplacementMap in="SourceGraphic" in2="wave" scale="4" xChannelSelector="R" yChannelSelector="G" result="bent" />
-      <feBlend in="bent" in2="SourceGraphic" mode="normal" />
-    </filter>
-  </defs>
-</svg>
+<a class="ds-skip" href="#main">Skip to content</a>
 
-
-<!-- Ambient blob background mesh (Matching portfolio) -->
-<div class="gradient-mesh">
-  <div class="mesh-blob blob1"></div>
-  <div class="mesh-blob blob2"></div>
-  <div class="mesh-blob blob3"></div>
-</div>
-
-<!-- ═══ KPI Flexible Quantum Snake Canvas (Smooth Curving Ribbon Physics) ═══ -->
-<canvas id="kpiSnakeCanvas" class="kpi-snake-canvas"></canvas>
-
-<!-- ═══ Floating Top Header (Brand Capsule, Center Tabs, Right Actions) ═══ -->
-<header class="top-nav" id="topNav">
-  <div class="nav-inner">
-    <!-- Left: Adaptive Brand Capsule -->
-    <div class="nav-brand-capsule" id="navBrandCapsule">
-      <svg viewBox="0 0 64 64" width="20" height="20" fill="none" xmlns="http://www.w3.org/2000/svg" style="vertical-align:middle;flex-shrink:0;">
-        <rect x="32" y="6" width="36.77" height="36.77" rx="7.5" transform="rotate(45 32 6)" stroke="var(--teal)" stroke-width="4.5" fill="rgba(13,148,136,0.15)"/>
-        <rect x="32" y="16.5" width="21.92" height="21.92" rx="4" transform="rotate(45 32 16.5)" stroke="var(--accent-title)" stroke-width="2.5"/>
-        <rect x="32" y="24" width="11.31" height="11.31" rx="2.5" transform="rotate(45 32 24)" fill="var(--teal)"/>
-      </svg>
-      <span class="brand-title">DemandSense AI</span>
-      <span class="brand-version" id="appVersion">v1.0.29</span>
-    </div>
-
-    <!-- Center: Desktop Navigation Tabs Capsule (Hidden on Tablet & Mobile) -->
-    <nav class="nav-tabs-capsule" id="navTabs">
-      <div class="nav-tab-indicator" id="navTabIndicator"></div>
-      <button class="nav-tab active" data-tab="tab1">Demand Intelligence</button>
-      <button class="nav-tab" data-tab="tab2">Auto-ML Model Selection</button>
-      <button class="nav-tab" data-tab="tab3">Inventory Control</button>
-      <button class="nav-tab" data-tab="tab4">What-If Simulator</button>
-      <button class="nav-tab" data-tab="tab5">AI Prescriptive Insights</button>
-      <button class="nav-tab" data-tab="tab6">Agentic AI</button>
+<header class="ds-header">
+  <div class="ds-wrap ds-header__in">
+    <a class="ds-logo" href="#overview">DemandSense AI</a>
+    <nav class="ds-nav" id="mainNav" aria-label="Main">
+      <a href="#overview" data-tab="overview" aria-current="page">Overview</a>
+      <a href="#tab1" data-tab="tab1">Forecast</a>
+      <a href="#tab3" data-tab="tab3">Stock</a>
+      <a href="#tab4" data-tab="tab4">What-if</a>
+      <a href="#tab5" data-tab="tab5">Order</a>
+      <a href="#tab6" data-tab="tab6">Ask</a>
     </nav>
-
-    <!-- Right: Quick Actions Satellite Cluster -->
-    <div class="nav-actions-capsule" id="topActionsCluster">
-      <button class="satellite-pill-btn guide-btn" id="tabGuideBtn" title="How to use this tab (Interactive Walkthrough Guide)" aria-label="Tab Guide">
-        <span class="guide-nav-icon">💡</span>
-        <span class="guide-nav-label">Guide</span>
-      </button>
-      <button class="satellite-pill-btn rail-btn" id="railSideToggle" title="Toggle KPI Dock Side (Left / Right)" aria-label="Toggle KPI Dock Side">
-        <span id="railSideIcon">◧</span>
-        <span id="railSideText">Left</span>
-      </button>
-      <button class="satellite-pill-btn theme-btn" id="themeToggle" title="Toggle Theme (Light / Dark)" aria-label="Toggle theme">🌙</button>
+    <div class="ds-header__tools">
+      <button type="button" class="ds-btn" id="tabGuideBtn">Guide</button>
+      <button type="button" class="ds-btn" id="themeToggle">Dark</button>
     </div>
   </div>
 </header>
 
-<!-- ═══ Main App Container ═══ -->
-<div class="app-container">
-
-  <!-- ═══ Autonomous Agent Proactive Alert Banner ═══ -->
-  <div class="agent-alert-banner" id="agentAlertBanner" style="display: none;">
-    <span class="agent-alert-icon">🤖</span>
-    <span class="agent-alert-text" id="agentAlertText">Scanning portfolio...</span>
-    <button class="agent-alert-action" id="agentAlertAction" onclick="if(window.openAgentBriefing)window.openAgentBriefing();">View Briefing</button>
-    <button class="agent-alert-dismiss" id="agentAlertDismiss" aria-label="Dismiss alert">✕</button>
+<!-- Product, region and assumptions: shared by every screen except Ask -->
+<div class="ds-wrap" id="filterBar">
+  <div class="ds-filters">
+    <label class="ds-sr" for="skuSelect">Product</label>
+    <select class="ds-input" id="skuSelect"><option value="">All products</option></select>
+    <label class="ds-sr" for="regionSelect">Region</label>
+    <select class="ds-input" id="regionSelect"><option value="ALL">All India</option></select>
+    <p class="ds-assume" id="assumeText"></p>
+    <button type="button" class="ds-btn" id="assumeBtn" aria-expanded="false" aria-controls="assumePanel">Change</button>
   </div>
 
-  <!-- ═══ Adaptive Control Capsule (Unified Dynamic Island & Primary Parameter Hub) ═══ -->
-  <div id="capsuleAnchor" class="capsule-anchor"></div>
-      <div class="adaptive-control-capsule is-expanded" id="controlCapsule" role="region" aria-label="Global Controls">
-    
-    <!-- 1. Master Capsule Top Bar (Always present: Beacon, SKU, Scope chips, and Action button) -->
-    <div class="capsule-pill-bar" id="capsulePillBar" title="Click to edit executive parameters">
-      <div class="pill-badge">
-        <span class="pill-dot"></span>
-        <span class="pill-sku-title" id="pillSku">SKU001 — Premium Detergent</span>
-      </div>
-      <div class="pill-divider"></div>
-      <div class="pill-metrics" id="pillMetrics">
-        <span class="pill-metric-item" title="Territory Scope"><span class="pill-icon">📍</span><span id="pillRegion">National</span></span>
-        <span class="pill-sep">·</span>
-        <span class="pill-metric-item" title="Supplier Lead Time"><span class="pill-icon">⏱️</span><span id="pillLeadTime">7 Days (Std)</span></span>
-        <span class="pill-sep">·</span>
-        <span class="pill-metric-item" title="Service Level SLA"><span class="pill-icon">🎯</span><span id="pillSla">98% SLA</span></span>
-        <span class="pill-sep">·</span>
-        <span class="pill-metric-item" title="Operating Warehouse Stock"><span class="pill-icon">🏬</span><span id="pillStock">25,000 Units</span></span>
-      </div>
-      <button type="button" class="pill-edit-btn" id="pillEditBtn" aria-label="Edit Global Controls" title="Edit Parameters">
-        <span class="pill-edit-text">Edit</span>
-        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-      </button>
-    </div>
-
-    <!-- 2. Full Parameter Controls Panel (Expanded at top OR as Floating HUD Modal on scroll) -->
-    <div class="capsule-body-card" id="capsuleBodyCard">
-      <!-- Header: Console Badge, Title, Reset Defaults, and Close (when floating) -->
-      <div class="capsule-header" id="capsuleHeader">
-        <div class="capsule-header-left">
-          <div class="console-badge">
-            <span class="pulse-dot"></span>
-            <span>STEP 1 · GLOBAL PARAMETERS</span>
-          </div>
-          <h2 class="console-title">Global Controls</h2>
-        </div>
-        <div class="capsule-header-right">
-          <button type="button" class="btn-ghost-sm" id="resetParamsBtn" title="Reset all parameters to default">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-            <span>Reset Defaults</span>
-          </button>
-          <button type="button" class="btn-collapse-capsule" id="capsuleCollapseBtn" title="Collapse into Floating Pill" aria-label="Collapse into Floating Pill">
-            <span>Done</span>
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"></polyline></svg>
-          </button>
-        </div>
-      </div>
-
-      <!-- 4 Interactive Control Clusters: Target Scope, Supply Dynamics, Operating Stock, Data Source -->
-      <div class="control-clusters">
-
-        <!-- CLUSTER 1: Product & Territory Scope -->
-        <div class="control-cluster cluster-scope">
-          <div class="cluster-label">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-            <span>Target Scope</span>
-          </div>
-          <div class="cluster-inputs">
-            <div class="control-field">
-              <label class="field-label" for="skuSelect">Product SKU</label>
-              <div class="select-wrapper">
-                <select class="custom-select" id="skuSelect"></select>
-                <span class="select-chevron">▾</span>
-              </div>
-            </div>
-            <div class="control-field">
-              <label class="field-label" for="regionSelect">Geographic Territory</label>
-              <div class="select-wrapper">
-                <select class="custom-select" id="regionSelect"></select>
-                <span class="select-chevron">▾</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- CLUSTER 2: Supply Chain Dynamics -->
-        <div class="control-cluster cluster-dynamics">
-          <div class="cluster-label">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-            <span>Supply Dynamics</span>
-          </div>
-          <div class="cluster-inputs">
-            <!-- Lead Time with Tick Marks & Unified Presets -->
-            <div class="control-field lead-time-field">
-              <div class="field-label-row">
-                <label class="field-label" for="leadTimeSlider">Supplier Lead Time</label>
-                <span class="val-pill" id="leadTimeValue">7 Days</span>
-              </div>
-              <div class="slider-container">
-                <div class="slider-track-wrap">
-                  <input type="range" class="tactile-slider" id="leadTimeSlider" min="1" max="30" value="7">
-                  <div class="slider-ticks-markers">
-                    <span class="tick-mark" style="left: 6.9%" title="3d Air"></span>
-                    <span class="tick-mark" style="left: 20.7%" title="7d Std"></span>
-                    <span class="tick-mark" style="left: 44.8%" title="14d Rail"></span>
-                    <span class="tick-mark" style="left: 69.0%" title="21d Sea"></span>
-                  </div>
-                </div>
-                <!-- Unified Segmented Preset Pills -->
-                <div class="segmented-group" id="leadTimePresets">
-                  <button type="button" class="segmented-btn" data-val="3">3d Air</button>
-                  <button type="button" class="segmented-btn is-selected" data-val="7">7d Std</button>
-                  <button type="button" class="segmented-btn" data-val="14">14d Rail</button>
-                  <button type="button" class="segmented-btn" data-val="21">21d Sea</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Service Level Unified Segmented Control -->
-            <div class="control-field">
-              <div class="field-label-row">
-                <label class="field-label">Service Level Target</label>
-                <span class="field-sub-label">SLA Grade</span>
-              </div>
-              <div class="segmented-group" id="serviceLevelSegmented">
-                <button type="button" class="segmented-btn" data-val="C">
-                  <span class="seg-letter">C</span>
-                  <span class="seg-pct">90%</span>
-                </button>
-                <button type="button" class="segmented-btn" data-val="B">
-                  <span class="seg-letter">B</span>
-                  <span class="seg-pct">95%</span>
-                </button>
-                <button type="button" class="segmented-btn is-selected" data-val="A">
-                  <span class="seg-letter">A</span>
-                  <span class="seg-pct">98%</span>
-                </button>
-              </div>
-              <select id="serviceLevelSelect" style="display:none">
-                <option value="C">C (90%)</option>
-                <option value="B">B (95%)</option>
-                <option value="A" selected>A (98%)</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <!-- CLUSTER 3: Operating Stock (Dedicated Stepper) -->
-        <div class="control-cluster cluster-stock">
-          <div class="cluster-label">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-            <span>Operating Stock</span>
-          </div>
-          <div class="cluster-inputs">
-            <div class="control-field">
-              
-              <div class="stepper-input-wrapper">
-                <button type="button" class="stepper-btn" id="stockDecBtn" title="Decrease 1,000">−</button>
-                <input type="number" class="stepper-input" id="stockInput" value="25000" min="0" step="1000">
-                <button type="button" class="stepper-btn" id="stockIncBtn" title="Increase 1,000">+</button>
-              </div>
-              <span class="field-hint-text">Simulated against 30d forecast demand</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- CLUSTER 4: Data Source (Active Dataset + File Ingestion) -->
-        <div class="control-cluster cluster-datasource">
-          <div class="cluster-label" style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
-            <div style="display: flex; align-items: center; gap: 0.4rem;">
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
-              <span>Data Source</span>
-            </div>
-            <span class="upload-caution-caption" style="margin-top: 0; font-size: 0.65rem; color: var(--amber);">⚠️ Replaces active dataset</span>
-          </div>
-          <div class="cluster-inputs">
-            <!-- Active Dataset Meta Badge -->
-            <div class="dataset-meta-badge" id="activeDatasetBadge">
-              <span class="pulse-dot"></span>
-              <span class="dataset-name" id="datasetNameText">Enterprise FMCG · 20 SKUs</span>
-            </div>
-
-            <!-- Ingestion Action with Explicit Consequence Caution -->
-            <div class="control-field">
-              <div class="file-upload-card" id="fileUploadDropzone">
-                <input type="file" id="csvUpload" accept=".csv" class="file-input-hidden">
-                <label for="csvUpload" class="upload-label-btn" id="uploadLabel">
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                  <span id="uploadText">Upload Custom CSV</span>
-                </label>
-              </div>
-              
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- Bottom Diagnostic Strip -->
-      <div class="console-footer">
-        <div class="data-freshness" id="dataFreshness"></div>
-      </div>
-    </div> <!-- /capsule-body-card -->
-
-  </div> <!-- /adaptive-control-capsule -->
-
-  <!-- ═══ KPI Command Bar (Inline 4-Col -> Vertical Right HUD Dock on Scroll) ═══ -->
-  <div class="kpi-bar-wrapper" id="kpiBarWrapper">
-    <div class="kpi-bar" id="kpiBar">
-      <div class="kpi-card" id="kpi0">
-        <div class="kpi-skeleton">
-          <div class="kpi-sk-top"><div class="kpi-sk-chip"></div><div class="kpi-sk-badge"></div></div>
-          <div class="kpi-sk-label"></div><div class="kpi-sk-val"></div><div class="kpi-sk-spark"></div>
-        </div>
-      </div>
-      <div class="kpi-card" id="kpi1">
-        <div class="kpi-skeleton">
-          <div class="kpi-sk-top"><div class="kpi-sk-chip"></div><div class="kpi-sk-badge"></div></div>
-          <div class="kpi-sk-label"></div><div class="kpi-sk-val"></div><div class="kpi-sk-spark"></div>
-        </div>
-      </div>
-      <div class="kpi-card" id="kpi2">
-        <div class="kpi-skeleton">
-          <div class="kpi-sk-top"><div class="kpi-sk-chip"></div><div class="kpi-sk-badge"></div></div>
-          <div class="kpi-sk-label"></div><div class="kpi-sk-val"></div><div class="kpi-sk-spark"></div>
-        </div>
-      </div>
-        <div class="kpi-card" id="kpi3">
-          <div class="kpi-skeleton">
-            <div class="kpi-sk-top"><div class="kpi-sk-chip"></div><div class="kpi-sk-badge"></div></div>
-            <div class="kpi-sk-label"></div><div class="kpi-sk-val"></div><div class="kpi-sk-spark"></div>
-          </div>
-        </div>
-    </div>
-  </div>
-
-  <!-- Last Updated Timestamp -->
-  <div class="last-updated" id="lastUpdated"></div>
-
-  <!-- ═══ Tab Content Panels ═══ -->
-
-  <!-- TAB 1: Demand Intelligence -->
-  <div class="tab-content active" id="tab1">
-    <div class="section-header-row flex-between mb-16">
+  <section class="ds-panel ds-settings" id="assumePanel" aria-labelledby="assumeTitle" hidden>
+    <h2 class="ds-h2" id="assumeTitle">Change the assumptions</h2>
+    <div class="ds-settings__grid">
       <div>
-        <div class="section-label">Module 01 — Time-Series & Festival Intelligence</div>
-        <div class="section-title">Demand Intelligence & Forecast Analytics</div>
-        <div class="section-subtitle" id="tab1Subtitle">30-Day Forward Forecast Horizon (Jan 01 – Jan 30, 2026) · Evaluating 5 candidate models on single-SKU series trained on 3-year historical dataset (2023–2025).</div>
+        <label for="stockInput">Units in stock</label>
+        <input class="ds-input" type="number" id="stockInput" value="25000" min="0" max="10000000" step="1000" inputmode="numeric" aria-describedby="stockHelp">
+        <p class="ds-note" id="stockHelp">The data has no stock counts, so this number is used for every product.</p>
       </div>
-      <button class="tab-walkthrough-btn" data-guide="tab1" title="Learn how to use Demand Intelligence">
-        <span class="guide-icon">💡</span>
-        <span>How to use this tab</span>
-      </button>
+      <div>
+        <label for="leadTimeInput">Delivery time in days</label>
+        <input class="ds-input" type="number" id="leadTimeInput" value="7" min="1" max="30" step="1" inputmode="numeric" aria-describedby="leadHelp">
+        <p class="ds-note" id="leadHelp">Days from placing an order to receiving it, also called lead time. 1 to 30.</p>
+      </div>
+      <div>
+        <label for="serviceLevelSelect">Service level</label>
+        <select class="ds-input" id="serviceLevelSelect" aria-describedby="serviceHelp"></select>
+        <p class="ds-note" id="serviceHelp">How often stock should be enough while you wait for a delivery. Higher means more safety stock.</p>
+      </div>
     </div>
+    <div class="ds-settings__file">
+      <label for="csvUpload">Use your own sales file (CSV)</label>
+      <p class="ds-note">Columns needed: date, sku_id, units_sold. Product codes must be SKU001 to SKU020, with at least 90 days of sales each. The file is kept for 30 minutes and only you can see it.</p>
+      <input type="file" id="csvUpload" accept=".csv">
+      <p class="ds-settings__msg" id="uploadMsg" role="status" hidden></p>
+    </div>
+    <div class="ds-settings__end">
+      <button type="button" class="ds-btn" id="assumeClose">Close</button>
+      <button type="button" class="ds-btn" id="resetParamsBtn">Reset to the starting values</button>
+    </div>
+  </section>
+</div>
+<p class="ds-wrap ds-note ds-datanote" id="dataNote">Generated sample data, not a real company.</p>
 
-    <!-- Hero Forecast Chart -->
-    <div class="card">
-      <div class="card-header">
+<main class="ds-wrap ds-main" id="main" tabindex="-1">
+
+  <!-- OVERVIEW: filled by overview.js -->
+  <section id="overview" data-view aria-labelledby="ovTitle">
+    <h1 class="ds-h1" id="ovTitle" tabindex="-1">Checking stock for all products</h1>
+    <p class="ds-lead" id="ovLead">This usually takes a few seconds.</p>
+    <p class="ds-sr" id="ovStatus" role="status"></p>
+    <div class="ds-panel ds-problem" id="ovProblem" hidden></div>
+    <div id="ovBody">
+      <dl class="ds-figs" id="ovFigs"></dl>
+      <div class="ds-panel ds-tablebox" id="ovTable"></div>
+      <details class="ds-more">
+        <summary>How these numbers are worked out</summary>
+        <dl class="ds-terms">
+          <dt>Runs out</dt><dd>The first day expected sales use up all the stock, if nothing new arrives.</dd>
+          <dt>Low from</dt><dd>Stock lasts the 30 days, but falls to the reorder point on this day. The reorder point covers sales during the delivery time plus safety stock.</dd>
+          <dt>Units short</dt><dd>Expected sales that the stock cannot cover.</dd>
+          <dt>Suggested order</dt><dd>30 days of expected sales, plus safety stock, minus the units in stock.</dd>
+          <dt>Order by</dt><dd>The day stock falls to the reorder point.</dd>
+        </dl>
+      </details>
+    </div>
+  </section>
+
+  <!-- FORECAST: keeps the old id "tab1" so old links work. "#tab2" opens the method comparison lower down. -->
+  <section id="tab1" data-view aria-labelledby="fcTitle" hidden>
+    <h1 class="ds-h1" id="fcTitle" tabindex="-1">Loading the forecast</h1>
+    <p class="ds-lead" id="fcLead"></p>
+    <div class="ds-panel ds-problem" id="fcProblem" hidden></div>
+    <div id="fcBody">
+      <div class="ds-split">
+        <div class="ds-panel">
+          <div class="ds-panelhead">
+            <h2 class="ds-h2">Daily sales and forecast</h2>
+            <div class="ds-range" id="rangeToggles" role="group" aria-label="Past sales to show">
+              <button type="button" class="ds-btn" data-range="30" aria-pressed="false">30 days</button>
+              <button type="button" class="ds-btn" data-range="90" aria-pressed="true">90 days</button>
+              <button type="button" class="ds-btn" data-range="365" aria-pressed="false">1 year</button>
+              <button type="button" class="ds-btn" data-range="0" aria-pressed="false">All</button>
+            </div>
+          </div>
+          <ul class="ds-key">
+            <li><i class="ds-key__past"></i>Past sales</li>
+            <li><i class="ds-key__forecast"></i>Forecast</li>
+            <li id="fcBandKey"><i class="ds-key__band"></i>Likely range (95%)</li>
+          </ul>
+          <div class="ds-chart" id="heroChart" role="img"></div>
+          <p class="ds-note" id="fcRangeNote"></p>
+          <details class="ds-more">
+            <summary>See the daily numbers</summary>
+            <div class="ds-scroll" id="fcDaily" tabindex="0" role="region" aria-label="Daily forecast"></div>
+          </details>
+        </div>
+        <div class="ds-panel" id="fcDecision"></div>
+      </div>
+
+      <div class="ds-panel ds-block ds-methods" id="fcMethods">
         <div>
-          <div class="card-title">Historical Sales vs. 30-Day AI Demand Forecast</div>
-          <div class="card-subtitle">Solid line: actuals · Dashed curve: forecast · Shaded corridor: 80% confidence interval</div>
+          <h2 class="ds-h2" id="fcMethodsTitle" tabindex="-1">How far off could this be?</h2>
+          <p id="fcError"></p>
         </div>
-        <div style="display:flex;gap:6px;align-items:center">
-          <div class="range-toggles" id="rangeToggles" style="display:flex;gap:4px">
-            <button class="range-btn" data-range="30">30D</button>
-            <button class="range-btn" data-range="90">90D</button>
-            <button class="range-btn" data-range="365">1Y</button>
-            <button class="range-btn active" data-range="0">All</button>
-          </div>
-          <button class="expand-btn" data-chart="hero" title="Focus Mode">⤢</button>
-        </div>
+        <div id="leaderboardTable"></div>
       </div>
-      <div class="chart-container" id="heroChart"></div>
-    </div>
 
-    <!-- 2-Column: Decomposition + Festival -->
-    <div class="grid-2">
-      <!-- Decomposition -->
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <div class="card-title">Time-Series Decomposition</div>
-            <div class="card-subtitle">Additive component extraction (Trend, Seasonality, Residuals)</div>
-          </div>
-          <button class="expand-btn" data-chart="decomp" title="Focus Mode">⤢</button>
-        </div>
-        <div class="decomp-grid">
-          <div class="chart-container decomp-panel" id="decompTrend"></div>
-          <div class="chart-container decomp-panel" id="decompSeasonal"></div>
-          <div class="chart-container decomp-panel" id="decompResidual"></div>
-        </div>
-      </div>
-      <!-- Festival Impact -->
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <div class="card-title">Festival Demand Impact Analysis</div>
-            <div class="card-subtitle">Click any festival lollipop to filter forecast timeline</div>
-          </div>
-          <button class="expand-btn" data-chart="festival" title="Focus Mode">⤢</button>
-        </div>
-        <div class="chart-container" id="festivalChart"></div>
+      <div class="ds-panel ds-block">
+        <h2 class="ds-h2">More detail</h2>
+        <details class="ds-more" id="moreTrend">
+          <summary>Trend and weekly pattern, last 120 days</summary>
+          <p class="ds-note">Daily sales split into three parts: the slow trend, the pattern that repeats each week, and what neither of them explains.</p>
+          <div class="ds-chart ds-chart--small" id="decompTrend"></div>
+          <div class="ds-chart ds-chart--small" id="decompSeasonal"></div>
+          <div class="ds-chart ds-chart--small" id="decompResidual"></div>
+        </details>
+        <details class="ds-more" id="moreDrivers">
+          <summary>What the XGBoost method looks at</summary>
+          <p class="ds-note" id="fcDriversNote"></p>
+          <div class="ds-chart ds-chart--mid" id="fiChart"></div>
+        </details>
+        <details class="ds-more" id="moreFestivals">
+          <summary>Festival effects built into the sample data</summary>
+          <p class="ds-note">These are settings used to generate the sample sales. They are not measured results.</p>
+          <div class="ds-narrow" id="festivalTable"></div>
+        </details>
       </div>
     </div>
-  </div>
-
-  <!-- TAB 2: Auto-ML Model Arena -->
-  <div class="tab-content" id="tab2">
-    <div class="section-header-row flex-between mb-16">
-      <div>
-        <div class="section-label">Module 02 — Model Evaluation & Explainability</div>
-        <div class="section-title">Auto-ML Model Selection</div>
-        <div class="section-subtitle">Evaluating 5 statistical & machine learning models on a 60-day rolling backtest split.</div>
-      </div>
-      <button class="tab-walkthrough-btn" data-guide="tab2" title="Learn how to use Auto-ML Model Selection">
-        <span class="guide-icon">💡</span>
-        <span>How to use this tab</span>
-      </button>
-    </div>
-
-    <div class="grid-2">
-      <!-- Leaderboard -->
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <div class="card-title">Model Accuracy Rankings</div>
-            <div class="card-subtitle">Ranked by lowest Mean Absolute Percentage Error (MAPE)</div>
-          </div>
-          <span class="badge healthy" id="winnerBanner">Auto-ML Running</span>
-        </div>
-        <div class="table-container" id="leaderboardTable"></div>
-      </div>
-      <!-- Radar Chart -->
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <div class="card-title">5-Metric Normalized Radar</div>
-            <div class="card-subtitle">Comprehensive error topology across accuracy metrics</div>
-          </div>
-          <button class="expand-btn" data-chart="radar" title="Focus Mode">⤢</button>
-        </div>
-        <div class="chart-container" id="radarChart"></div>
-      </div>
-    </div>
-
-    <div class="grid-2 mt-16">
-      <!-- Feature Importance -->
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <div class="card-title">Feature Importance (XGBoost)</div>
-            <div class="card-subtitle">Top-10 demand drivers identified across engineered calendar & lag features</div>
-          </div>
-          <button class="expand-btn" data-chart="fi" title="Focus Mode">⤢</button>
-        </div>
-        <div class="chart-container" id="fiChart"></div>
-      </div>
-      <!-- Actual vs Predicted Scatter -->
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <div class="card-title">Actual vs. Predicted 45° Regression Fit</div>
-            <div class="card-subtitle">Backtest point alignment vs. perfect diagonal line</div>
-          </div>
-          <button class="expand-btn" data-chart="scatter" title="Focus Mode">⤢</button>
-        </div>
-        <div class="chart-container" id="scatterChart"></div>
-      </div>
-    </div>
-  </div>
+  </section>
 
   <!-- TAB 3: Inventory Control Tower -->
   <div class="tab-content" id="tab3">
@@ -808,7 +523,9 @@ if(localStorage.getItem('ds-theme')==='dark'||(!localStorage.getItem('ds-theme')
     </div>
   </div>
 
-</div> <!-- /app-container -->
+</main>
+
+<footer class="ds-wrap ds-footer ds-note">DemandSense AI, version <span id="appVersion">1.0.29</span></footer>
 
 <!-- ═══ Focus Modal ═══ -->
 <div class="modal-overlay" id="focusModal">
@@ -821,7 +538,7 @@ if(localStorage.getItem('ds-theme')==='dark'||(!localStorage.getItem('ds-theme')
 
 <!-- ═══ Detail Drawer (Shared Drill-Down Panel) ═══ -->
 <div class="detail-drawer-overlay" id="drawerOverlay">
-  <aside class="detail-drawer" id="detailDrawer">
+  <aside class="detail-drawer" id="detailDrawer" inert>
     <div class="drawer-header">
       <h3 class="drawer-title" id="drawerTitle"></h3>
       <button class="drawer-close" id="drawerClose" aria-label="Close">✕</button>
@@ -845,11 +562,11 @@ if(localStorage.getItem('ds-theme')==='dark'||(!localStorage.getItem('ds-theme')
 
     <!-- Tab Quick Switcher inside Guide -->
     <div class="guide-tab-switcher" id="guideTabSwitcher">
-      <button class="guide-tab-btn active" data-tab="tab1"><span class="tab-label-full">1. Demand Intelligence</span><span class="tab-label-mob">1. Demand</span></button>
-      <button class="guide-tab-btn" data-tab="tab2"><span class="tab-label-full">2. Auto-ML Model Selection</span><span class="tab-label-mob">2. Models</span></button>
-      <button class="guide-tab-btn" data-tab="tab3"><span class="tab-label-full">3. Inventory Control</span><span class="tab-label-mob">3. Stock</span></button>
-      <button class="guide-tab-btn" data-tab="tab4"><span class="tab-label-full">4. What-If Simulator</span><span class="tab-label-mob">4. What-If</span></button>
-      <button class="guide-tab-btn" data-tab="tab5"><span class="tab-label-full">5. AI Insights</span><span class="tab-label-mob">5. Insights</span></button>
+      <button class="guide-tab-btn active" data-tab="overview">Overview</button>
+      <button class="guide-tab-btn" data-tab="tab1">Forecast</button>
+      <button class="guide-tab-btn" data-tab="tab3">Stock</button>
+      <button class="guide-tab-btn" data-tab="tab4">What-if</button>
+      <button class="guide-tab-btn" data-tab="tab5">Order</button>
     </div>
 
     <!-- Dynamic Body -->
@@ -869,64 +586,13 @@ if(localStorage.getItem('ds-theme')==='dark'||(!localStorage.getItem('ds-theme')
   </div>
 </div>
 
-<!-- ═══ Toast Notification ═══ -->
-<div class="toast" id="toastMsg" style="position:fixed;bottom:80px;right:24px;padding:12px 20px;border-radius:var(--radius);background:var(--surface);border:1px solid var(--border);box-shadow:var(--glass-shadow-hover);font-family:var(--body);font-size:0.85rem;z-index:300;display:none;transition:all .3s ease"></div>
-
-<!-- ═══ Ultra-Thin Liquid Glass Floating Bottom Navigation Bar (Mobile / Tablet) ═══ -->
-<nav class="bottom-nav" id="bottomNav" aria-label="Mobile Navigation">
-  <div class="bnav-liquid-indicator" id="bnavIndicator">
-    <div class="bnav-liquid-blob"></div>
-  </div>
-  
-  <button class="bnav-btn active" data-tab="tab1" aria-label="Demand Intelligence">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
-    <span>Forecast</span>
-  </button>
-  
-  <button class="bnav-btn" data-tab="tab2" aria-label="Auto-ML Selection">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
-    <span>Auto-ML</span>
-  </button>
-  
-  <button class="bnav-btn" data-tab="tab3" aria-label="Inventory Control">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
-    <span>Inventory</span>
-  </button>
-  
-  <button class="bnav-btn" data-tab="tab4" aria-label="What-If Simulator">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-    <span>Simulator</span>
-  </button>
-  
-  <button class="bnav-btn" data-tab="tab5" aria-label="Prescriptive Insights">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"></path><path d="M10 22h4"></path><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"></path></svg>
-    <span>Insights</span>
-  </button>
-  
-  <button class="bnav-btn" data-tab="tab6" aria-label="Agentic AI">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2 2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M4 11a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7z"/><line x1="9" y1="13" x2="9.01" y2="13"/><line x1="15" y1="13" x2="15.01" y2="13"/><path d="M10 17s1 1 2 1 2-1 2-1"/></svg>
-    <span>Agent</span>
-  </button>
-</nav>
-
-
-<!-- ═══ Agentic AI — Floating Action Button (FAB) ═══ -->
-<button class="ai-chat-fab" id="aiChatFab" aria-label="AI Supply Chain Agent" title="Chat with Autonomous Agent">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2 2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/>
-    <path d="M4 11a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7z"/>
-    <line x1="9" y1="13" x2="9.01" y2="13"/>
-    <line x1="15" y1="13" x2="15.01" y2="13"/>
-    <path d="M10 17s1 1 2 1 2-1 2-1"/>
-  </svg>
-  <span class="ai-chat-fab-badge" id="aiFabBadge" style="display:none;">!</span>
-</button>
+<div class="ds-toast" id="toastMsg" role="status" hidden></div>
 
 <!-- ═══ Agentic AI — Chat Backdrop Overlay ═══ -->
 <div class="ai-chat-overlay" id="aiChatOverlay"></div>
 
 <!-- ═══ Agentic AI — Autonomous Assistant Drawer ═══ -->
-<aside class="ai-chat-panel" id="aiChatPanel" role="dialog" aria-label="Supply Chain AI Assistant">
+<aside class="ai-chat-panel" id="aiChatPanel" inert role="dialog" aria-label="Supply Chain AI Assistant">
   <div class="ai-chat-header">
     <div class="ai-chat-header-title">
       <span class="title-icon">🤖</span>
@@ -956,38 +622,13 @@ if(localStorage.getItem('ds-theme')==='dark'||(!localStorage.getItem('ds-theme')
   </div>
 </aside>
 
-<!-- App Scripts (load order: theme → drawer → guide → chart builders → app controller) -->
-<script src="/static/js/chartTheme.js?v=3.1.5"></script>
-<script src="/static/js/detailDrawer.js?v=3.1.5"></script>
-<script src="/static/js/walkthroughGuide.js?v=3.1.5"></script>
-<script src="/static/js/charts.js?v=3.1.5"></script>
-<script src="/static/js/agentChat.js?v=3.1.5"></script>
-<script src="/static/js/app.js?v=3.1.5"></script>
-
-<script>
-window.addEventListener('message', function(e) {
-  if(e.data && e.data.type === 'SWITCH_TAB') {
-    if (window.DemandSenseApp && window.DemandSenseApp.switchTab) {
-        window.DemandSenseApp.switchTab(e.data.tab);
-    }
-  }
-});
-window.addEventListener('hashchange', function() {
-  const hash = window.location.hash.substring(1);
-  if(hash && hash.startsWith('tab') && window.DemandSenseApp && window.DemandSenseApp.switchTab) {
-    window.DemandSenseApp.switchTab(hash);
-  }
-});
-document.addEventListener('DOMContentLoaded', function() {
-  setTimeout(() => {
-    const hash = window.location.hash.substring(1);
-    if(hash && hash.startsWith('tab') && window.DemandSenseApp && window.DemandSenseApp.switchTab) {
-      window.DemandSenseApp.switchTab(hash);
-    }
-  }, 300);
-});
-</script>
+<!-- Scripts, in the order they need each other -->
+<script src="/static/js/chartTheme.js?v=4.0.0"></script>
+<script src="/static/js/detailDrawer.js?v=4.0.0"></script>
+<script src="/static/js/walkthroughGuide.js?v=4.0.0"></script>
+<script src="/static/js/charts.js?v=4.0.0"></script>
+<script src="/static/js/agentChat.js?v=4.0.0"></script>
+<script src="/static/js/overview.js?v=4.0.0"></script>
+<script src="/static/js/app.js?v=4.0.0"></script>
 </body>
 </html>
-
-

@@ -33,11 +33,12 @@
                 green: getVar('--green') || (isDark ? '#34d399' : '#16a34a'),
                 red: getVar('--red') || (isDark ? '#f87171' : '#dc2626'),
                 surface: getVar('--surface') || (isDark ? '#1e293b' : '#ffffff'),
+                past: getVar('--ds-past') || '#8a96a3',
                 bg: getVar('--bg') || (isDark ? '#0b0f19' : '#f8fafc'),
                 bg2: getVar('--bg2') || (isDark ? '#111827' : '#f1f5f9'),
                 bg3: getVar('--bg3') || (isDark ? '#161f30' : '#e2e8f0'),
-                tooltipBg: isDark ? 'rgba(15, 23, 42, 0.45)' : 'rgba(255, 255, 255, 0.45)',
-                tooltipBorder: isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(15, 23, 42, 0.12)',
+                tooltipBg: getVar('--ds-surface') || '#ffffff',
+                tooltipBorder: getVar('--ds-control') || '#7d8995',
                 displayFont: getVar('--display') || "'Syne', sans-serif",
                 bodyFont: getVar('--body') || "'DM Sans', sans-serif",
                 monoFont: getVar('--mono') || "'JetBrains Mono', monospace"
@@ -75,8 +76,8 @@
                     borderColor: colors.tooltipBorder,
                     borderWidth: 1,
                     padding: [8, 12],
-                    textStyle: { color: colors.text, fontFamily: colors.bodyFont, fontSize: 12 },
-                    extraCssText: 'backdrop-filter: blur(24px) saturate(200%); -webkit-backdrop-filter: blur(24px) saturate(200%); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.16), inset 0 1px 1.5px rgba(255,255,255,0.7); pointer-events: none;',
+                    textStyle: { color: colors.text, fontFamily: colors.bodyFont, fontSize: 13 },
+                    extraCssText: 'border-radius: 6px; box-shadow: none; pointer-events: none;',
                     position: function (pos, params, dom, rect, size) {
                         // On mobile / touch screens (< 768px), position cleanly docked at the top
                         // so it NEVER covers the finger, data points, or plot curves!
@@ -116,7 +117,7 @@
                     containLabel: true
                 },
                 line: {
-                    smooth: true,
+                    smooth: false,
                     symbolSize: 4
                 },
                 bar: {

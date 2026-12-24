@@ -1,6 +1,9 @@
 (function() {
+  let openedFrom = null;
+
   const DetailDrawer = {
     open(title, contentHTML) {
+      openedFrom = document.activeElement;
       const drawerTitle = document.getElementById('drawerTitle');
       const drawerBody = document.getElementById('drawerBody');
       const drawerOverlay = document.getElementById('drawerOverlay');
@@ -11,7 +14,7 @@
       if (drawerBody) drawerBody.innerHTML = contentHTML;
       
       if (drawerOverlay) drawerOverlay.classList.add('open');
-      if (detailDrawer) detailDrawer.classList.add('open');
+      if (detailDrawer) { detailDrawer.classList.add('open'); detailDrawer.inert = false; }
       
       document.body.style.overflow = 'hidden';
       
@@ -41,7 +44,8 @@
       const drawerBody = document.getElementById('drawerBody');
 
       if (drawerOverlay) drawerOverlay.classList.remove('open');
-      if (detailDrawer) detailDrawer.classList.remove('open');
+      if (detailDrawer) { detailDrawer.classList.remove('open'); detailDrawer.inert = true; }
+      openedFrom?.focus?.({ preventScroll: true });
       
       document.body.style.overflow = '';
 

@@ -2,7 +2,7 @@
  * DemandSense AI — Autonomous Agentic Chat Drawer & Copilot
  * ============================================================
  * Provides natural-language dialogue, function calling,
- * Cross-Functional Decision Hub, Scenario Copilot, and Live Sentinel monitoring.
+ * Cross-Functional Decision Hub and Scenario Copilot.
  * Features an intelligent offline fallback engine.
  */
 
@@ -56,7 +56,6 @@
     initChatEventListeners();
     renderWelcomeMessage();
     setupAgentSubNav();
-    startAutonomousMonitoring();
   });
 
   function initChatElements() {
@@ -193,6 +192,7 @@
     if (!chatPanel) return;
     if (open) {
       chatPanel.classList.add('open');
+      chatPanel.inert = false;
       if (chatOverlay) chatOverlay.classList.add('open');
       if (chatFab) chatFab.classList.add('chat-open');
       setTimeout(() => {
@@ -200,6 +200,7 @@
       }, 300);
     } else {
       chatPanel.classList.remove('open');
+      chatPanel.inert = true;
       if (chatOverlay) chatOverlay.classList.remove('open');
       if (chatFab) chatFab.classList.remove('chat-open');
     }
@@ -1246,36 +1247,6 @@
   window.loadAgentTabWarRoom = loadAgentTabWarRoom;
   window.loadAgentTabScenarios = loadAgentTabScenarios;
   window.loadAgentTabBrief = loadAgentTabBrief;
-
-  // ── Mode A: Live Autonomous Sentinel Monitoring ──
-  function startAutonomousMonitoring() {
-    const MONITOR_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
-
-    async function runScan() {
-      try {
-        const res = await fetch('/api/agent/brief', { method: 'POST' });
-        if (!res.ok) return;
-        const data = await res.json();
-        const critCount = (data.critical_skus || []).length;
-
-        const badge = document.getElementById('aiFabBadge');
-        if (badge) {
-          if (critCount > 0) {
-            badge.style.display = 'block';
-            badge.textContent = critCount;
-          } else {
-            badge.style.display = 'none';
-          }
-        }
-      } catch (e) {
-        console.warn('[Agent Sentinel] Background scan paused:', e);
-      }
-    }
-
-    // Run first scan after 2 seconds, then on interval
-    setTimeout(runScan, 2000);
-    setInterval(runScan, MONITOR_INTERVAL_MS);
-  }
 
   // ── Message Renderers ──
   function appendUserMessage(text) {
