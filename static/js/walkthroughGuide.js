@@ -46,14 +46,14 @@
       steps: [
         ['Pick a case', 'Monsoon delay, Diwali rush and Price cut set all the sliders for you. Current plan sets them back.'],
         ['Move one slider at a time', 'Use the minus and plus buttons for small steps. The result changes as you go.'],
-        ['Read the result', 'The dark panel says when stock runs out and how much to order. The dashed line on the chart is the current plan.'],
+        ['Read the result', 'The blue panel says when stock runs out and how much to order. The dashed line on the chart is the current plan.'],
         ['Compare every number', 'The table at the bottom shows both plans side by side.'],
       ],
       tip: 'A price sensitivity of \u22121.2 means a price cut of 10% lifts demand by 12%.',
     },
     tab5: {
       title: 'Order',
-      about: 'The dark panel is the decision: how much to order, when, and what it is worth.',
+      about: 'The blue panel is the decision: how much to order, when, and what it is worth.',
       steps: [
         ['Check the draft order', 'The white sheet holds the same fields as the CSV file. It is a draft. Nothing is sent to a supplier.'],
         ['Check the dates', 'See if the delivery arrives before stock runs out.'],
