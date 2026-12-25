@@ -1,25 +1,24 @@
 <div align="center">
 
 # 🔮 DemandSense AI
-### *Enterprise Demand Forecasting Engine & Autonomous Supply Chain Control Tower for Indian FMCG*
+### *Demand forecasting and stock planning for Indian FMCG products, on generated sample data*
 
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.104+-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Python 3.11](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![XGBoost](https://img.shields.io/badge/XGBoost-2.0+-EB392E?style=for-the-badge&logo=xgboost&logoColor=white)](https://xgboost.readthedocs.io/)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.35+-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-Optional-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Render-46E3B7?style=for-the-badge&logo=render&logoColor=black)](https://demandsense-ai-zagb.onrender.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
 <br/>
 
-| 📊 Data Foundation | ⚡ Inference Speed | 🎯 Target Service SLA | 🇮🇳 National Footprint | 🤖 Autonomous Agents |
+| Sample data | Forecast methods | Products | Regions | Order rule |
 | :---: | :---: | :---: | :---: | :---: |
-| **109,600 Records**<br/><sub>3 Years Daily History</sub> | **< 48ms Latency**<br/><sub>Precomputed Cache</sub> | **99.0% (Class A)**<br/><sub>Stochastic Z = 2.33</sub> | **5 Strategic Hubs**<br/><sub>Delhi · Mumbai · Chennai · Kolkata · Nagpur</sub> | **3 Specialized Agents**<br/><sub>+ 1 Executive Synthesizer</sub> |
+| **109,600 daily records**<br/><sub>2023 to 2025, generated</sub> | **5 compared**<br/><sub>on the last 60 days</sub> | **20**<br/><sub>Indian FMCG</sub> | **5**<br/><sub>Delhi NCR, Mumbai, Chennai, Kolkata, Nagpur</sub> | **Demand + safety stock - stock**<br/><sub>for the next 30 days</sub> |
 
 <br/>
 
-**[🚀 Live Demo](https://demandsense-ai-zagb.onrender.com/)** • **[The Six Screens](#the-six-screens)** • **[📊 How the Forecast Method Is Chosen](#-how-the-forecast-method-is-chosen)** • **[📐 Mathematical Rigor](#-mathematical-rigor--operations-formulations)** • **[⚡ REST API Reference](#-rest-api-reference)** • **[🤝 Connect on LinkedIn](https://www.linkedin.com/in/anshul-silhare)**
+**[🚀 Live Demo](https://demandsense-ai-zagb.onrender.com/)** • **[The Six Screens](#the-six-screens)** • **[📊 How the Forecast Method Is Chosen](#-how-the-forecast-method-is-chosen)** • **[📐 Formulas](#-formulas)** • **[⚡ REST API Reference](#-rest-api-reference)** • **[🤝 Connect on LinkedIn](https://www.linkedin.com/in/anshul-silhare)**
 
 ---
 
@@ -35,33 +34,32 @@ The first screen answers three questions: what demand is expected, which product
 
 ---
 
-## 🎯 Executive Overview & Business Motivation
+## 🎯 Why This Matters
 
-In the Indian Fast-Moving Consumer Goods (FMCG) ecosystem, demand fluctuates dramatically driven by **luni-solar festival shifts (Diwali, Holi, Navratri, Eid)**, **regional monsoons**, and **monthly salary cycles**. Inaccurate forecasting triggers severe financial consequences:
+Demand for everyday goods in India moves with **festivals whose dates shift every year (Diwali, Holi, Navratri, Eid)**, the **monsoon** and **salary days**. A wrong forecast costs money both ways:
 
-* **Stockouts during festive surges** bleed direct revenue to competitors and permanently damage customer fill rates.
-* **Over-buffering inventory** locks working capital in carrying costs ($25\%$ annual holding cost liability) and risks perishable inventory write-offs.
-* **Disconnected spreadsheets and legacy BI** report past sales reactively rather than proactively prescribing inventory interventions.
+* **Too little stock** means lost sales in the weeks when people buy the most.
+* **Too much stock** ties up cash and can expire. This project assumes a holding cost of 25% of product value a year.
 
-**DemandSense AI** transforms supply chain operations from reactive reporting to **autonomous prescriptive mitigation**. It integrates **5-model time-series forecasting**, **stochastic safety stock optimization**, **price elasticity simulation**, and an **Ask screen** (chat and ready-made checks) into one planning tool.
+DemandSense AI compares five forecast methods, works out safety stock and reorder points, tests what-if cases and drafts the order.
 
 ```
  ╭────────────────────────────────────────────────────────────────────────╮
- │              Indian FMCG Ingestion & 55-Feature Pipeline               │
- │            20 SKUs · 5 Strategic Regions · 109,600 Daily Records       │
+ │              Sample Sales Data and 46 Calculated Features              │
+ │            20 Products · 5 Regions · 109,600 Daily Records             │
  ╰───────────────────────────────────┬────────────────────────────────────╯
                                      │
                                      ▼
  ╭────────────────────────────────────────────────────────────────────────╮
- │                    5-Model Auto-ML Selection Arena                     │
- │      WMA · Holt-Winters L-BFGS-B · SARIMAX · Seasonal Reg · XGBoost    │
+ │                      5 Forecast Methods Compared                       │
+ │       WMA · Holt-Winters · ARIMA · Seasonal Regression · XGBoost       │
  ╰───────────────────────────────────┬────────────────────────────────────╯
                                      │
                                      ▼
  ╭────────────────────────────────────────────────────────────────────────╮
- │              Prescriptive Operations & Rupee Risk Engine               │
- │          Safety Stock (SS) · Reorder Point (ROP) · Days of Supply      │
- │                     Rupee Revenue at Risk (₹ Lakhs)                    │
+ │                             Stock Planning                             │
+ │           Safety Stock · Reorder Point · Days of Stock Left            │
+ │                        Sales Value at Risk (₹)                         │
  ╰───────────────────────────────────┬────────────────────────────────────╯
                                      │
                                      ▼
@@ -72,56 +70,56 @@ In the Indian Fast-Moving Consumer Goods (FMCG) ecosystem, demand fluctuates dra
                                      │
                      ┌───────────────┴───────────────┐
                      ▼                               ▼
-        ⚡ AUTOMATED PO REORDER            📄 1-PAGE EXECUTIVE MEMO
-     (Optimal Replenishment Dispatch)       (Downloadable PDF Brief)     
+            DRAFT ORDER                     ONE-PAGE SUMMARY
+             (CSV file)                        (PDF file)
 ```
 
 ---
 
-## ⚡ System Architecture: 6-Tier Enterprise Pipeline
+## ⚡ How It Works
 
-The following interactive flowchart illustrates the end-to-end data, machine learning, and decision orchestration flow across all 6 platform layers:
+The flow from sales data to a draft order, in five steps:
 
 ```mermaid
 flowchart TD
-    subgraph L1["<b>Layer 1: Data Ingestion & Indian Seasonality Pipeline</b>"]
+    subgraph L1["<b>Step 1: Data and Indian Seasons</b>"]
         direction LR
-        RAW["<b>109,600 Records</b><br/>20 SKUs × 5 Hubs × 3 Yrs"] --> FE["<b>55 Engineered Features</b><br/>Lags · Rolling Stats · Seasonality"]
+        RAW["<b>109,600 Records</b><br/>20 Products × 5 Regions × 3 Years"] --> FE["<b>46 Calculated Features</b><br/>Lags · Rolling Stats · Seasonality"]
         CAL["<b>Luni-Solar Calendar</b><br/>Diwali · Holi · Monsoon · Salary"] --> FE
     end
 
-    subgraph L2["<b>Layer 2: 5-Model Auto-ML Benchmark Arena</b>"]
+    subgraph L2["<b>Step 2: Five Forecast Methods</b>"]
         direction TB
-        FE --> M1["<b>14d WMA</b><br/>Linear Baseline"]
-        FE --> M2["<b>Holt-Winters</b><br/>L-BFGS-B (α, β, γ)"]
-        FE --> M3["<b>SARIMAX</b><br/>(1,1,1)(1,0,1,7)"]
+        FE --> M1["<b>14d WMA</b><br/>Simple Baseline"]
+        FE --> M2["<b>Holt-Winters</b><br/>Level, Trend, Week"]
+        FE --> M3["<b>ARIMA</b><br/>(1,1,1)"]
         FE --> M4["<b>Seasonal + Festival</b><br/>Ridge Regression"]
-        FE --> M5["<b>XGBoost</b><br/>55 Features"]
-        M1 & M2 & M3 & M4 & M5 --> ARENA{"<b>Auto-ML Arena</b><br/>Backtested on 60-Day Unseen Test Set"}
-        ARENA --> WINNER["<b>Winning Model Selected</b><br/>Lowest MAPE Automatically Commissioned"]
+        FE --> M5["<b>XGBoost</b><br/>23 Features"]
+        M1 & M2 & M3 & M4 & M5 --> ARENA{"<b>Compare</b><br/>Tested on the Last 60 Days"}
+        ARENA --> WINNER["<b>Method Used</b><br/>Lowest Average Error (MAPE)"]
     end
 
-    subgraph L3["<b>Layer 3: Prescriptive Operations & Rupee Risk Engine</b>"]
+    subgraph L3["<b>Step 3: Stock Planning</b>"]
         direction LR
         WINNER --> SS["<b>Safety Stock (SS)</b><br/>Z × σ × √LT"]
         WINNER --> ROP["<b>Reorder Point (ROP)</b><br/>(d × LT) + SS"]
-        SS & ROP --> RISK["<b>Rupee Exposure (₹ Lakhs)</b><br/>Stockout Units × Unit Price"]
-        SS & ROP --> PO["<b>Optimal PO Quantity</b><br/>max(0, 30d + SS - Current Stock)"]
+        SS & ROP --> RISK["<b>Sales Value at Risk (₹)</b><br/>Stockout Units × Unit Price"]
+        SS & ROP --> PO["<b>Suggested Order</b><br/>max(0, 30d + SS - Current Stock)"]
     end
 
-    subgraph L4["<b>Layer 4: Product Review on the Ask Screen</b>"]
+    subgraph L4["<b>Step 4: Product Review on the Ask Screen</b>"]
         direction TB
-        RISK & PO --> DP["🔮 <b>Demand Planner Agent</b><br/>Trend & Festival Spikes"]
-        RISK & PO --> IC["📦 <b>Inventory Controller</b><br/>SS, ROP & Replenishment"]
-        RISK & PO --> RA["💰 <b>Financial Risk Analyst</b><br/>Rupee Liability & Holding Cost"]
-        DP & IC & RA --> SYNTH["⚡ <b>Executive Synthesis Engine</b><br/>Harmonizes Specialist Evidence"]
+        RISK & PO --> DP["<b>Demand</b><br/>Trend & Festivals"]
+        RISK & PO --> IC["<b>Stock</b><br/>Safety Stock & Reorder Point"]
+        RISK & PO --> RA["<b>Money</b><br/>Sales at Risk & Holding Cost"]
+        DP & IC & RA --> SYNTH["<b>Summary</b><br/>What the Three Views Add Up To"]
     end
 
-    subgraph L5["<b>Layer 5: Decision Triggers & High-Performance Serving</b>"]
+    subgraph L5["<b>Step 5: Files and API</b>"]
         direction LR
-        SYNTH --> PO_CSV["📋 <b>Purchase Order CSV</b><br/>Automated Reorder Dispatch"]
-        SYNTH --> PDF["📄 <b>1-Page Executive PDF Memo</b><br/>PDF Download"]
-        SYNTH --> API["⚡ <b>FastAPI REST Gateway</b><br/>Sub-50ms Production Serving"]
+        SYNTH --> PO_CSV["<b>Draft Order (CSV)</b><br/>Nothing Is Sent"]
+        SYNTH --> PDF["<b>One-Page Summary (PDF)</b>"]
+        SYNTH --> API["<b>FastAPI</b><br/>JSON Routes"]
     end
 
     L1 ==> L2 ==> L3 ==> L4 ==> L5
@@ -195,7 +193,7 @@ Every answer has a label: `Gemini` or `Rule-based answer`. Without a Gemini key,
 
 ## 🏆 How the Forecast Method Is Chosen
 
-The engine trains and evaluates 5 diverse algorithms simultaneously against an unseen **60-day out-of-time test set**:
+Five methods are trained and then tested on the **last 60 days** of sales, which they have not seen. The one with the lowest average error is used.
 
 Results for one sample SKU (SKU001), the same numbers the live demo shows:
 
@@ -205,7 +203,7 @@ Results for one sample SKU (SKU001), the same numbers the live demo shows:
 | 2 | Holt-Winters | 7.26 | 66.2 | 56.9 | 6.99 |
 | 3 | XGBoost | 9.42 | 97.6 | 80.2 | 9.86 |
 | 4 | 14-day weighted moving average | 10.75 | 98.6 | 82.6 | 10.15 |
-| 5 | SARIMAX | 12.77 | 115.6 | 98.1 | 12.06 |
+| 5 | SARIMAX (see note) | 12.77 | 115.6 | 98.1 | 12.06 |
 
 **Across all 20 SKUs** the winning model's MAPE averages **5.50%** (lowest 2.37%, highest 13.28%). Seasonal + festival regression wins 15 SKUs, Holt-Winters 4 and XGBoost 1.
 
@@ -213,30 +211,31 @@ How to read these numbers:
 * The sales data is synthetic, generated by `src/data_generator.py` from the same festival calendar the regression uses. Real sales data would be harder to forecast.
 * The winner is chosen and scored on the same 60 days, so its error is a little optimistic.
 * Seasonal + festival regression is a ridge regression with trend, weekly, yearly, festival and salary-day terms. Meta's Prophet is used in its place only if the `prophet` package is installed; it is not installed in the live demo.
+* The method shown as `SARIMAX` in the app runs as ARIMA(1,1,1): it has no seasonal part and no outside factors.
 * Library versions are not pinned, so a fresh run can differ slightly on some SKUs.
 
-| Metric | Target Optimization | Formula | Operational Significance |
+| Measure | Meaning | Formula | In plain words |
 | :--- | :--- | :---: | :--- |
-| **MAPE** | Mean Absolute Percentage Error | $\frac{1}{n}\sum \left\|\frac{y - \hat{y}}{y}\right\| \times 100$ | Primary executive metric; normalizes error across low/high volume SKUs. |
-| **RMSE** | Root Mean Squared Error | $\sqrt{\frac{1}{n}\sum (y - \hat{y})^2}$ | Penalizes large outlier deviations during holiday supply surges. |
-| **MAE** | Mean Absolute Error | $\frac{1}{n}\sum \|y - \hat{y}\|$ | Direct unit discrepancy between forecasted and actual demand. |
-| **WAPE** | Weighted Absolute Percentage Error | $\frac{\sum \|y - \hat{y}\|}{\sum y} \times 100$ | Volume-weighted error robust to intermittent zero-demand periods. |
+| **MAPE** | Mean Absolute Percentage Error | $\frac{1}{n}\sum \left\|\frac{y - \hat{y}}{y}\right\| \times 100$ | How far off the forecast is on average, in percent. |
+| **RMSE** | Root Mean Squared Error | $\sqrt{\frac{1}{n}\sum (y - \hat{y})^2}$ | Error in units. Big misses count more. |
+| **MAE** | Mean Absolute Error | $\frac{1}{n}\sum \|y - \hat{y}\|$ | Average error in units. |
+| **WAPE** | Weighted Absolute Percentage Error | $\frac{\sum \|y - \hat{y}\|}{\sum y} \times 100$ | Total error as a share of total sales. |
 
-* **XGBoost Feature Importance Attribution**: Quantifies top Gini-split drivers, revealing the mathematical influence of festival proximities (`days_to_diwali`), historical lags (`lag_7`, `lag_14`), and rolling statistics.
+The Forecast screen also shows which inputs XGBoost relies on most, such as past sales (`lag_7`, `lag_14`), rolling averages and days to the nearest festival.
 
 ---
 
-## 📐 Mathematical Rigor & Operations Formulations
+## 📐 Formulas
 
-### 1. Multi-Factor Demand Scaling (What-If Elasticity Loop)
-Effective daily demand is computed using non-linear price elasticity feedback:
+### 1. What-If Demand
+Each what-if setting scales the daily forecast:
 
-$$\text{Effective Scale} = \left(1 + \frac{\text{Demand Surge \%}}{100}\right) \times \left(1 + \frac{\Delta P}{P_{\text{base}}} \times \epsilon\right) \times \left(1 + \frac{\text{Promo Boost \%}}{100}\right)$$
+$$\text{Effective Scale} = \left(1 + \frac{\text{Demand Change \%}}{100}\right) \times \left(1 + \frac{\Delta P}{P_{\text{base}}} \times \epsilon\right) \times \left(1 + \frac{\text{Offer Lift \%}}{100}\right)$$
 
-*Where $\epsilon$ is the configurable price elasticity coefficient (default $-1.2$ for FMCG).*
+*$\epsilon$ is the price sensitivity (elasticity). The default is $-1.2$, an assumed value.*
 
-### 2. Additive Holt-Winters Triple Exponential Smoothing
-Parameters $\alpha, \beta, \gamma \in [0, 1]$ are solved via **L-BFGS-B Maximum Likelihood Estimation** minimizing Sum of Squared Errors (SSE) with $m=7$ (7-day weekly retail cadence):
+### 2. Holt-Winters
+`statsmodels` picks $\alpha, \beta, \gamma$ so that the sum of squared errors is lowest, with a weekly pattern ($m=7$):
 
 $$\begin{aligned}
 \text{Level: } \quad & L_t = \alpha (y_t - S_{t-m}) + (1 - \alpha)(L_{t-1} + T_{t-1}) \\
@@ -245,53 +244,72 @@ $$\begin{aligned}
 \text{Forecast: } \quad & \hat{y}_{t+h} = L_t + h T_t + S_{t+h-m}
 \end{aligned}$$
 
-### 3. Prescriptive Inventory & Financial Impact Equations
+### 3. Stock and Money
 $$\begin{aligned}
 \text{Safety Stock (SS)} &= Z_{\text{SLA}} \times \sigma_{\text{demand}} \times \sqrt{\text{Lead Time}} \\
 \text{Reorder Point (ROP)} &= (\bar{d}_{\text{daily}} \times \text{Lead Time}) + \text{SS} \\
 \text{Days of Supply (DOS)} &= \frac{\text{Current Inventory}}{\bar{d}_{\text{daily}}} \\
-\text{Revenue at Risk (₹)} &= \max(0, \text{Projected Stockout Units}) \times \text{Unit MRP} \\
-\text{Annual Holding Liability (₹)} &= \max(0, \text{Current Stock} - \text{SS}) \times \text{Unit MRP} \times 0.25 \\
+\text{Revenue at Risk (₹)} &= \max(0, \text{Units Short}) \times \text{Unit Price} \\
+\text{Yearly Holding Cost (₹)} &= \max\left(0, \text{Current Stock} - \text{ROP} - \sum_{t=1}^{30} \hat{y}_t\right) \times \text{Unit Price} \times 0.25 \\
 \text{Recommended PO Qty} &= \max\left(0, \; \sum_{t=1}^{30} \hat{y}_t + \text{SS} - \text{Current Stock}\right)
 \end{aligned}$$
 
 ---
 
-## 🇮🇳 Indian FMCG Domain Intelligence & Catalog
+## 🇮🇳 Sample Products and Regions
 
-The platform models the physical realities of the Indian retail landscape across **20 SKUs** and **5 Geographies**:
+The products, prices and seasonal effects below are assumptions used to generate the sample data. They are not taken from a real company.
 
-| SKU ID | Category | Product Name | Base MRP | Key Indian Seasonality Driver | Annual Demand Velocity |
-| :---: | :---: | :--- | :---: | :--- | :---: |
-| `SKU001` | 🧼 Home Care | **Premium Detergent 1kg** | **₹180** | Sunday laundry spikes · Monsoon humidity dip | High (Class A) |
-| `SKU003` | 🍚 Food Staple | **Basmati Rice 5kg** | **₹650** | Wedding season (Nov-Feb) · Eid & Diwali feasts | High (Class A) |
-| `SKU005` | ☕ Beverages | **Masala Chai Gold 500g** | **₹280** | North India winter surge (+60%) · Heavy monsoon | High (Class A) |
-| `SKU007` | 🥨 Snacks | **Festive Namkeen Gift Pack** | **₹220** | Extreme Diwali peak (+180% pre-festival ramp-up) | Seasonal Surge |
-| `SKU009` | 🍯 Health Food | **Chyawanprash Special 1kg** | **₹395** | Severe North winter spike (+150% Dec-Jan) | Seasonal Surge |
-| `SKU013` | 🦟 Home Care | **Mosquito Vaporizer Twin-Pack** | **₹110** | Vector monsoon epidemic spike (+140% Jul-Sep) | Extreme Seasonal |
-| `SKU017` | 🥭 Packaged Food | **Alphonso Mango Pulp 850g** | **₹190** | Summer seasonal spike (+120% Apr-Jun) | Seasonal Surge |
+| SKU | Product | Category | Price | Strongest seasonal effects on demand |
+| :---: | :--- | :--- | ---: | :--- |
+| `SKU001` | Premium Detergent 1kg | Home Care | ₹225 | Diwali ×1.45, Holi ×1.25 |
+| `SKU002` | Instant Noodles 4-Pack | Packaged Food | ₹56 | Monsoon ×1.30, Winter ×1.25 |
+| `SKU003` | Fresh Butter 500g | Dairy | ₹275 | Diwali ×1.35, Winter ×1.30 |
+| `SKU004` | Iodized Salt 1kg | Staples | ₹28 | Almost none |
+| `SKU005` | Glucose Biscuits 800g | Packaged Food | ₹50 | Diwali ×1.50, Eid ×1.20 |
+| `SKU006` | Pure Honey 500g | Health Foods | ₹350 | Winter ×1.80, Diwali ×1.15 |
+| `SKU007` | Traditional Namkeen 400g | Snacks | ₹120 | Diwali ×2.80, Holi ×1.60 |
+| `SKU008` | Mango Juice 1L | Beverages | ₹95 | Summer ×2.20, Holi ×1.40 |
+| `SKU009` | Coconut Hair Oil 200ml | Personal Care | ₹110 | Wedding season ×1.40, Winter ×1.35 |
+| `SKU010` | Dishwash Liquid 500ml | Home Care | ₹99 | Diwali ×1.40, Holi ×1.15 |
+| `SKU011` | Basmati Rice 5kg | Staples | ₹450 | Wedding season ×1.60, Pongal ×1.50 |
+| `SKU012` | Sunflower Oil 1L | Staples | ₹180 | Diwali ×1.45, Wedding season ×1.35 |
+| `SKU013` | Green Tea 100 Bags | Beverages | ₹250 | Winter ×1.40, Monsoon ×1.20 |
+| `SKU014` | Face Wash 100ml | Personal Care | ₹175 | Summer ×1.35, Holi ×1.25 |
+| `SKU015` | Premium Chips 150g | Snacks | ₹40 | Diwali ×1.40, Holi ×1.30 |
+| `SKU016` | Chyawanprash 500g | Health Foods | ₹320 | Winter ×2.50 |
+| `SKU017` | Tomato Ketchup 500g | Condiments | ₹110 | Diwali ×1.10, Monsoon ×1.10 |
+| `SKU018` | Floor Cleaner 1L | Home Care | ₹145 | Diwali ×1.70, Monsoon ×1.35 |
+| `SKU019` | Chocolate Bar 50g | Confectionery | ₹45 | Diwali ×1.60, Winter ×1.35 |
+| `SKU020` | Mosquito Repellent 45ml | Home Care | ₹85 | Monsoon ×2.40, Summer ×1.30 |
 
 <details>
-<summary><b>🔍 View Full Geographic Footprint & Territory Dynamics</b></summary>
+<summary><b>View the five regions</b></summary>
 <br/>
 
-1. **North India (Delhi NCR)**: Extreme temperature swings (45°C summers, 4°C winters); major Diwali & Karwa Chauth surges.
-2. **West India (Mumbai)**: High purchasing power, heavy monsoon disruption (Jul-Aug), Ganesh Chaturthi peak.
-3. **South India (Chennai)**: Coastal climate, Pongal festival demand, distinct non-winter seasonal dynamics.
-4. **East India (Kolkata)**: Durga Puja festival mega-spike (highest annual retail velocity).
-5. **Central India (Nagpur)**: Logistics transshipment hub; standard temperature seasonality.
+Each region scales demand and the strength of the seasons.
+
+| Region | Demand | Monsoon | Winter | Summer |
+| :--- | ---: | ---: | ---: | ---: |
+| North India (Delhi NCR) | ×1.20 | ×0.7 | ×1.4 | ×1.3 |
+| South India (Chennai) | ×0.90 | ×0.8 | ×0.4 | ×1.1 |
+| West India (Mumbai) | ×1.30 | ×1.5 | ×0.3 | ×1.0 |
+| East India (Kolkata) | ×0.85 | ×1.2 | ×1.0 | ×1.1 |
+| Central India (Nagpur) | ×0.70 | ×0.9 | ×1.1 | ×1.2 |
 
 </details>
 
 <details>
-<summary><b>📋 View 55-Feature Engineering Pipeline Taxonomy</b></summary>
+<summary><b>View the 46 calculated features</b></summary>
 <br/>
 
-* **Time Features (11)**: `day_of_week`, `month`, `quarter`, `is_weekend`, `day_of_month`, `week_of_year`, `is_month_start`, `is_month_end`, `is_salary_window`.
-* **Festival Proximity Features (16)**: `is_diwali_period`, `days_to_diwali`, `is_holi_period`, `days_to_holi`, `is_navratri_period`, `days_to_navratri`, `is_eid_period`, `days_to_eid`, `is_ganesh_chaturthi`, `is_pongal`.
-* **Seasonal & Climate Features (8)**: `is_monsoon`, `is_winter`, `is_summer`, `is_wedding_season`, `monsoon_intensity_factor`.
-* **Autoregressive Lag Features (10)**: `lag_1`, `lag_7`, `lag_14`, `lag_21`, `lag_28`, `lag_60`, `lag_90`, `lag_180`, `lag_365`.
-* **Rolling Window Statistics (10)**: `rolling_mean_7`, `rolling_mean_14`, `rolling_mean_28`, `rolling_std_7`, `rolling_std_14`, `rolling_std_28`.
+* **Date (11)**: `day_of_week`, `day_of_month`, `month`, `quarter`, `week_of_year`, `year`, `is_weekend`, `is_month_start`, `is_month_end`, `is_quarter_end`, `is_salary_window`.
+* **Festival (14)**: `is_diwali_period`, `days_to_diwali`, `is_holi_period`, `days_to_holi`, `is_navratri_period`, `days_to_navratri`, `is_eid_period`, `days_to_eid`, `is_ganesh_chaturthi_period`, `days_to_ganesh_chaturthi`, `is_pongal_period`, `days_to_pongal`, `days_to_nearest_festival`, `is_any_festival_period`.
+* **Season (8)**: `is_monsoon`, `is_peak_monsoon`, `is_winter`, `is_peak_winter`, `is_summer`, `is_pre_monsoon`, `is_wedding_season`, `is_harvest_season`.
+* **Past sales (lag) (5)**: `lag_1`, `lag_7`, `lag_14`, `lag_28`, `lag_365`.
+* **Rolling (8)**: `rolling_mean_7`, `rolling_std_7`, `rolling_mean_14`, `rolling_std_14`, `rolling_mean_30`, `rolling_std_30`, `rolling_min_7`, `rolling_max_7`.
+
+XGBoost uses 23 of these. The other methods work on the sales history itself, plus festival and season dates for the regression.
 
 </details>
 
@@ -299,14 +317,15 @@ The platform models the physical realities of the Indian retail landscape across
 
 ## 🛠️ Technology Stack
 
-| Domain | Technology Stack | Purpose in Production |
+| Part | Tools | Used for |
 | :--- | :--- | :--- |
-| **Backend & API Engine** | FastAPI 0.115+, Uvicorn, Pydantic, Python 3.11+, asyncio | High-concurrency async REST services with sub-50ms latency. |
-| **Machine Learning** | XGBoost 2.0+, Statsmodels, Scikit-Learn | Multi-model time-series forecasting arena & feature importance. |
-| **Agentic AI & LLMs** | Google Gemini 3.6 Flash API + Deterministic Heuristic Engine | Autonomous ReAct agent, function calling & 100% offline fallback. |
-| **Operations Analytics** | NumPy, Pandas, Plotly Express, Plotly Graph Objects | Mathematical optimization, safety stock modeling & geospatial visualizers. |
-| **Document Automation** | ReportLab 4.0+ | Automated generation of Purchase Orders & 1-Page Executive PDF Briefs. |
-| **Container & Cloud** | Docker, Hugging Face Spaces, Render.com | Reproducible containerized deployment with zero cloud lock-in. |
+| **Web page** | HTML, CSS, JavaScript, Apache ECharts | The six screens and charts |
+| **API** | Python 3.11+, FastAPI, Uvicorn | Pages, JSON routes and file downloads |
+| **Forecasts** | XGBoost, statsmodels, scikit-learn, pandas, NumPy | The five forecast methods and stock planning |
+| **Written answers** | Google Gemini (`gemini-3.6-flash`), or fixed rules without a key | Chat, product review and summaries |
+| **Files** | ReportLab, pandas | PDF summary and order CSV |
+| **Second version** | Streamlit, Plotly | A separate dashboard in `app.py` |
+| **Hosting** | Docker, Render | The live demo |
 
 ---
 
@@ -338,28 +357,30 @@ Create a `.env` file in the root directory:
 ```bash
 GEMINI_API_KEY="your-google-gemini-api-key-here"
 ```
-*(Note: If no API key is supplied, DemandSense AI automatically activates its 100% offline rule-based heuristic expert engine. Every answer on screen is labelled `Gemini` or `Rule-based answer`. Set `GEMINI_MODEL` to use a model other than `gemini-3.6-flash`.)*
+*(Note: If no API key is supplied, DemandSense AI uses fixed rules instead. Every answer on screen is labelled `Gemini` or `Rule-based answer`. Set `GEMINI_MODEL` to use a model other than `gemini-3.6-flash`.)*
 
 ### 3. Launch the Application
 
-#### Option A: High-Performance FastAPI Decision Engine (Recommended)
+#### Option A: Web app (recommended)
 ```bash
 python main.py
-# or: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+# or: uvicorn main:app --port 7860 --reload
 ```
-Open **`http://localhost:8000`** in your browser.
+Open **`http://localhost:7860`** in your browser.
 
-#### Option B: Streamlit Interactive Control Tower
+#### Option B: Streamlit version
+Streamlit is not in `requirements.txt`, so install it first.
 ```bash
+pip install streamlit
 streamlit run app.py --server.port 8514
 ```
-Open **`http://localhost:8514`** to interact with the analytical portal.
+Open **`http://localhost:8514`** in your browser.
 
 ---
 
 ## ⚡ REST API Reference
 
-The FastAPI backend exposes modular JSON endpoints for enterprise ERP/SAP integration:
+The JSON routes behind the web page:
 
 | Method | Endpoint | Query / Body Parameters | Response Output |
 | :--- | :--- | :--- | :--- |
@@ -386,52 +407,52 @@ The FastAPI backend exposes modular JSON endpoints for enterprise ERP/SAP integr
 ## 📁 Repository Structure
 
 ```
-demand_forecasting_engine/
+demandsense-ai/
 │
-├── 📄 main.py                      # Production FastAPI ASGI backend & REST API endpoints
-├── 📄 app.py                       # Streamlit Interactive Control Tower application
+├── 📄 main.py                      # Web app and API (FastAPI)
+├── 📄 app.py                       # Streamlit version
 ├── 📄 config.py                    # Product catalog (20 SKUs), 5 regions, Indian festival calendar
-├── 📄 tokens.py                    # Design tokens and theme configurations
-├── 📄 Dockerfile                   # Production container build specification
-├── 📄 requirements.txt             # Python dependencies manifest
+├── 📄 tokens.py                    # Colours and fonts for the Streamlit version
+├── 📄 Dockerfile                   # Container setup
+├── 📄 requirements.txt             # Python libraries
 │
-├── 📂 src/                         # Core Machine Learning & Analytical Modules
-│   ├── 📂 forecasting/             # 5-Model Auto-ML Arena
+├── 📂 src/                         # Forecasts, stock planning and written answers
+│   ├── 📂 forecasting/             # The five forecast methods
 │   │   ├── base_model.py           # Abstract forecaster class
-│   │   ├── auto_selector.py        # 5-model backtesting & selection engine
+│   │   ├── auto_selector.py        # Tests the methods and picks one
 │   │   ├── moving_average.py       # 14-day Weighted Moving Average
-│   │   ├── exp_smoothing.py        # Holt-Winters Triple Smoothing (L-BFGS-B optimized)
-│   │   ├── arima_model.py          # SARIMAX(1,1,1)(1,0,1,7) forecaster
+│   │   ├── exp_smoothing.py        # Holt-Winters
+│   │   ├── arima_model.py          # ARIMA(1,1,1), shown as SARIMAX
 │   │   ├── prophet_model.py        # Seasonal + festival regression (Prophet if installed)
 │   │   └── xgboost_model.py        # XGBoost regressor with feature importance
 │   │
-│   ├── feature_engine.py           # Indian seasonality & 55-feature pipeline
-│   ├── data_generator.py           # Synthetic Indian FMCG time-series engine
-│   ├── business_impact.py          # Safety Stock, ROP, DOS & Rupee Risk calculator
+│   ├── feature_engine.py           # The 46 calculated features
+│   ├── data_generator.py           # Makes the sample sales data
+│   ├── business_impact.py          # Safety stock, reorder point, order and money
 │   ├── gemini_client.py            # Shared Gemini access (google-genai library)
-│   ├── llm_agent.py                # Prescriptive reasoning agent (Gemini + Offline fallback)
-│   ├── agent_harness.py            # ReAct agent loop & dynamic tool registry
-│   ├── agent_tools.py              # Function calling tool definitions
+│   ├── llm_agent.py                # Written summary (Gemini or fixed rules)
+│   ├── agent_harness.py            # Chat
+│   ├── agent_tools.py              # Calculations the chat can use
 │   ├── agent_warroom.py            # Product review: 3 specialist roles
-│   ├── analytics_helpers.py        # Time-series decomposition, radar prep & SVG sparklines
-│   └── pdf_exporter.py             # ReportLab 1-page executive brief generator
+│   ├── analytics_helpers.py        # Trend and weekly pattern
+│   └── pdf_exporter.py             # One-page PDF summary
 │
 ├── 📂 static/                      # Web page: index.html, css/app.css and js/ (Apache ECharts for charts)
 ├── 📂 docs/screenshots/            # Screenshots used in this file
 ├── 📂 tests/                       # Tests with a fake Gemini
 │
-├── 📂 data/                        # Datasets (Auto-generated on initialization)
-│   ├── 📂 raw/                     # 109,600 daily transaction records
-│   └── 📂 processed/               # 55-feature ML-ready training matrix
+├── 📂 data/                        # Generated sample data
+│   ├── 📂 raw/                     # 109,600 daily records
+│   └── 📂 processed/               # Data with the calculated features
 │
-└── 📂 scripts/                     # Standalone CLI Runners
-    ├── generate_data.py            # Data pipeline generator runner
-    └── run_forecasting.py          # Model benchmark training runner
+└── 📂 scripts/                     # Scripts to run by hand
+    ├── generate_data.py            # Make the sample data
+    └── run_forecasting.py          # Test the forecast methods
 ```
 
 ---
 
-## 👨‍💼 Author & Professional Connect
+## Author
 
 **Anshul Silhare**  
 *Specializing in Operations Management, Supply Chain Analytics & Machine Learning Systems*  
@@ -445,8 +466,6 @@ demand_forecasting_engine/
 
 <div align="center">
 
-⭐ *Star this repository if you found this architecture insightful for enterprise supply chain AI!*
-
-Licensed under the [MIT License](LICENSE).
+⭐ *Star this repository if you found it useful.*
 
 </div>
