@@ -1,6 +1,5 @@
 /* DemandSense AI: planner's worksheet.
-   New styles only. Class names start with "ds-" so they never meet the old ones in styles.css.
-   Every screen uses this file. */
+   The one style file of the web app. Class names start with "ds-". */
 
 /* 1. Tokens. The dark "ink" panel holds the decision on each screen, in both themes. */
 :root {
@@ -51,39 +50,21 @@ body.dark {
   --ds-panel-line: #33435b;
 }
 
-/* 2. Old names point at the new colours, so the screens still using styles.css match until they move. */
-body,
-body.dark {
-  --bg: var(--ds-bg);
-  --bg2: var(--ds-surface);
-  --bg3: var(--ds-bg);
-  --surface: var(--ds-surface);
-  --surface2: var(--ds-bg);
-  --border: var(--ds-line);
-  --border2: var(--ds-line);
-  --accent: var(--ds-accent);
-  --accent-title: var(--ds-accent);
-  --accent2: var(--ds-accent);
-  --teal: var(--ds-accent);
-  --amber: var(--ds-warn);
-  --green: var(--ds-ok);
-  --red: var(--ds-risk);
-  --text: var(--ds-ink);
-  --text2: var(--ds-ink2);
-  --text3: var(--ds-ink2);
-  --mono: var(--ds-font);
-  --display: var(--ds-font);
-  --body: var(--ds-font);
-}
-
-/* 3. Base */
+/* 2. Base */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body.ds {
   -webkit-font-smoothing: antialiased;
   background: var(--ds-bg);
   color: var(--ds-ink);
   font: 400 15px/1.5 var(--ds-font);
   font-variant-numeric: tabular-nums;
+  overflow-x: hidden;
 }
+
+a { color: var(--ds-accent); text-decoration: none; }
+::selection { color: #ffffff; background: #1f54e0; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #848f9d; border-radius: 4px; }
 
 .ds [hidden] { display: none; }
 .ds-wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding: 0 24px; }
@@ -132,7 +113,7 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
 .ds-tag--ok { color: var(--ds-ok); background: var(--ds-ok-soft); }
 .ds-tag--wait { color: var(--ds-ink2); background: var(--ds-bg); }
 
-/* 4. Header and menu */
+/* 3. Header and menu */
 .ds-header { position: sticky; top: 0; z-index: 50; background: var(--ds-bg); border-bottom: 1px solid var(--ds-line); }
 .ds-header__in { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; }
 .ds-logo { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--ds-ink); white-space: nowrap; }
@@ -146,7 +127,7 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
 .ds-nav a[aria-current="page"] { color: var(--ds-accent); background: var(--ds-accent-soft); }
 .ds-header__tools { display: flex; gap: 8px; }
 
-/* 5. Filters and assumptions */
+/* 4. Filters and assumptions */
 .ds-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 20px; }
 .ds-filters .ds-input { width: auto; max-width: 260px; }
 .ds-assume { display: flex; align-items: center; gap: 12px; min-height: 40px; margin-left: auto; padding: 4px 0 4px 12px; font: 400 14px/1.4 var(--ds-font); text-align: left; color: var(--ds-ink2); background: none; border: 0; border-radius: 10px; cursor: pointer; }
@@ -167,7 +148,7 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
 .ds-main:focus { outline: none; }
 .ds-footer { padding-top: 16px; padding-bottom: 32px; }
 
-/* 6. Overview */
+/* 5. Overview */
 .ds-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: 32px 64px; padding: 32px; }
 .ds-hero__text { align-self: center; }
 .ds-hero .ds-h1 { font-size: 40px; }
@@ -220,7 +201,7 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
 .ds-problem { margin-top: 24px; }
 .ds-problem p { margin: 4px 0 16px; max-width: 72ch; }
 
-/* 7. Forecast */
+/* 6. Forecast */
 .ds-split { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; margin-top: 24px; }
 .ds-split > * { min-width: 0; }
 .ds-panelhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 16px; }
@@ -234,8 +215,9 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
 .ds-key .ds-key__forecast { background: var(--ds-accent); }
 .ds-key .ds-key__band { height: 12px; background: var(--ds-accent-soft); border: 1px solid var(--ds-accent); }
 .ds-chart { position: relative; width: 100%; height: 340px; }
+.ds-chart--big { height: 380px; }
 .ds-chart--small { height: 170px; }
-.ds-chart--mid { height: 340px; }
+.ds-chart--mid { height: 300px; }
 .ds-chart__msg { display: grid; place-items: center; height: 100%; padding: 16px; text-align: center; color: var(--ds-ink2); }
 
 .ds-decision__title { margin-top: 16px; font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
@@ -481,7 +463,7 @@ dl.ds-slip > div:first-child { border-top: 0; }
 .ds-guide p { color: var(--ds-ink2); }
 .ds-guide p strong { font-weight: 500; color: var(--ds-ink); }
 
-/* 8. Tablet: the menu moves to the bottom of the screen */
+/* 7. Tablet: the menu moves to the bottom of the screen */
 @media (max-width: 900px) {
   .ds-header { position: static; }
   .ds-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; background: var(--ds-surface); border-top: 1px solid var(--ds-line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); }
@@ -540,8 +522,9 @@ dl.ds-slip > div:first-child { border-top: 0; }
   .ds-ovtable th:last-child, .ds-ovtable td:last-child { padding-left: 16px; }
 }
 
-/* 9. Phone */
+/* 8. Phone */
 @media (max-width: 760px) {
+  .ds-input { font-size: 16px; }   /* iPhones zoom in on a field with smaller text */
   .ds-wrap { padding: 0 16px; }
   .ds-main { padding-top: 20px; padding-bottom: 24px; }
   .ds-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding-top: 12px; }
@@ -564,8 +547,9 @@ dl.ds-slip > div:first-child { border-top: 0; }
   .ds-terms { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .ds-terms dd { margin-bottom: 12px; }
   .ds-chart { height: 280px; }
+  .ds-chart--big { height: 290px; }
   .ds-chart--small { height: 160px; }
-  .ds-chart--mid { height: 340px; }
+  .ds-chart--mid { height: 250px; }
   .ds-only-phone { display: inline; }
   .ds-only-wide { display: none; }
 
@@ -627,7 +611,7 @@ dl.ds-slip > div:first-child { border-top: 0; }
   .ds *, .ds *::before, .ds *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
-/* 10. Small extras */
+/* 9. Small extras */
 #filterBar[hidden] + .ds-datanote { padding-top: 16px; }
 .ds-days b { transform-origin: bottom; animation: ds-grow .5s cubic-bezier(.2, .7, .2, 1) backwards; }
 @keyframes ds-grow { from { transform: scaleY(0); } }

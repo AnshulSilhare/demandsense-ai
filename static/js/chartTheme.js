@@ -3,8 +3,6 @@
 (function(global) {
     // Map to track ECharts instances by container ID
     const _instances = new Map();
-    // Map to store options for re-application on theme switch
-    const _options = new Map();
     // Map to store ResizeObserver instances by container ID
     const _observers = new Map();
 
@@ -14,34 +12,19 @@
          * @returns {Object} Colors object
          */
         getColors: function() {
-            const isDark = document.body.classList.contains('dark');
-            const targetEl = document.body || document.documentElement;
-            const rootStyle = getComputedStyle(targetEl);
-            const getVar = (name) => rootStyle.getPropertyValue(name).trim();
-
+            const style = getComputedStyle(document.body);
+            const get = name => style.getPropertyValue(name).trim();
             return {
-                text: getVar('--text') || (isDark ? '#f8fafc' : '#0f172a'),
-                text2: getVar('--text2') || (isDark ? '#cbd5e1' : '#475569'),
-                text3: getVar('--text3') || (isDark ? '#94a3b8' : '#94a3b8'),
-                border: getVar('--border') || (isDark ? 'rgba(255,255,255,.06)' : 'rgba(15,23,42,.08)'),
-                border2: getVar('--border2') || (isDark ? 'rgba(255,255,255,.12)' : 'rgba(15,23,42,.15)'),
-                accent: getVar('--accent') || (isDark ? '#3b82f6' : '#1e3a5f'),
-                accentTitle: getVar('--accent-title') || (isDark ? '#38bdf8' : '#1d4ed8'),
-                accent2: getVar('--accent2') || (isDark ? '#2dd4bf' : '#0d9488'),
-                teal: getVar('--teal') || (isDark ? '#2dd4bf' : '#0d9488'),
-                amber: getVar('--amber') || (isDark ? '#fbbf24' : '#d97706'),
-                green: getVar('--green') || (isDark ? '#34d399' : '#16a34a'),
-                red: getVar('--red') || (isDark ? '#f87171' : '#dc2626'),
-                surface: getVar('--surface') || (isDark ? '#1e293b' : '#ffffff'),
-                past: getVar('--ds-past') || '#8a96a3',
-                bg: getVar('--bg') || (isDark ? '#0b0f19' : '#f8fafc'),
-                bg2: getVar('--bg2') || (isDark ? '#111827' : '#f1f5f9'),
-                bg3: getVar('--bg3') || (isDark ? '#161f30' : '#e2e8f0'),
-                tooltipBg: getVar('--ds-surface') || '#ffffff',
-                tooltipBorder: getVar('--ds-control') || '#7d8995',
-                displayFont: getVar('--display') || "'Syne', sans-serif",
-                bodyFont: getVar('--body') || "'DM Sans', sans-serif",
-                monoFont: getVar('--mono') || "'JetBrains Mono', monospace"
+                text: get('--ds-ink'),
+                text2: get('--ds-ink2'),
+                border: get('--ds-line'),
+                accent: get('--ds-accent'),
+                amber: get('--ds-warn'),
+                red: get('--ds-risk'),
+                past: get('--ds-past'),
+                tooltipBg: get('--ds-surface'),
+                tooltipBorder: get('--ds-control'),
+                bodyFont: get('--ds-font')
             };
         },
 
@@ -56,13 +39,6 @@
                 textStyle: {
                     color: colors.text,
                     fontFamily: colors.bodyFont
-                },
-                title: {
-                    textStyle: {
-                        color: colors.text,
-                        fontFamily: colors.displayFont,
-                        fontWeight: 700
-                    }
                 },
                 legend: {
                     textStyle: {
@@ -88,26 +64,16 @@
                         return null;
                     }
                 },
-                color: [colors.accent, colors.teal, colors.amber, colors.green, colors.red, colors.accentTitle, '#8b5cf6'],
+                color: [colors.accent, colors.past, colors.amber, colors.red],
                 categoryAxis: {
-                    axisLine: { lineStyle: { color: colors.border2 } },
+                    axisLine: { lineStyle: { color: colors.border } },
                     splitLine: { lineStyle: { color: colors.border } },
-                    axisLabel: { color: colors.text3, fontFamily: colors.monoFont, fontSize: 11 }
+                    axisLabel: { color: colors.text2, fontFamily: colors.bodyFont, fontSize: 11 }
                 },
                 valueAxis: {
-                    axisLine: { lineStyle: { color: colors.border2 } },
+                    axisLine: { lineStyle: { color: colors.border } },
                     splitLine: { lineStyle: { color: colors.border } },
-                    axisLabel: { color: colors.text3, fontFamily: colors.monoFont, fontSize: 11 }
-                },
-                dataZoom: {
-                    dataBackgroundColor: colors.glassBg,
-                    fillerColor: colors.glassBorder,
-                    handleColor: colors.accent,
-                    handleStyle: { borderColor: colors.border },
-                    textStyle: { color: colors.text2 }
-                },
-                toolbox: {
-                    iconStyle: { borderColor: colors.text3 }
+                    axisLabel: { color: colors.text2, fontFamily: colors.bodyFont, fontSize: 11 }
                 },
                 grid: {
                     left: typeof window !== 'undefined' && window.innerWidth < 768 ? 12 : 44,
@@ -199,7 +165,7 @@
         },
 
         /**
-         * Sets options on a chart instance and saves them for re-application.
+         * Sets options on a chart instance.
          * @param {string} containerId - The container ID
          * @param {Object} option - The ECharts option object
          * @param {boolean} [merge=false] - Whether to merge with existing options
@@ -208,7 +174,6 @@
             const instance = _instances.get(containerId);
             if (instance) {
                 instance.setOption(option, { notMerge: !merge });
-                _options.set(containerId, option);
             } else {
                 console.warn(`Chart instance for "${containerId}" not found.`);
             }
@@ -232,7 +197,6 @@
             if (instance) {
                 instance.dispose();
                 _instances.delete(containerId);
-                _options.delete(containerId);
             }
 
             const observer = _observers.get(containerId);
@@ -259,44 +223,8 @@
             if (typeof renderActiveTabFn === 'function') {
                 renderActiveTabFn();
             }
-        },
-
-        /**
-         * Shows a loading indicator on the chart instance.
-         * @param {string} containerId - The container ID
-         */
-        showLoading: function(containerId) {
-            const instance = _instances.get(containerId);
-            if (instance) {
-                const colors = this.getColors();
-                const isDark = document.body && document.body.classList.contains('dark');
-                const maskColor = isDark ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.03)';
-                
-                instance.showLoading('default', {
-                    text: '',
-                    maskColor: maskColor,
-                    zlevel: 0,
-                    spinnerRadius: 18,
-                    lineWidth: 3,
-                    color: colors.teal
-                });
-            }
-        },
-
-        /**
-         * Hides the loading indicator on the chart instance.
-         * @param {string} containerId - The container ID
-         */
-        hideLoading: function(containerId) {
-            const instance = _instances.get(containerId);
-            if (instance) {
-                instance.hideLoading();
-            }
         }
     };
-
-    ChartTheme._instances = _instances;
-    ChartTheme._options = _options;
 
     global.ChartTheme = ChartTheme;
 

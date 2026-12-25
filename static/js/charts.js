@@ -10,31 +10,8 @@
 const Charts = (() => {
   'use strict';
 
-  /** Get current theme colors from ChartTheme */
-  function _c() {
-    return window.ChartTheme ? ChartTheme.getColors() : {
-      text: '#0f172a', text2: '#475569', text3: '#94a3b8',
-      border: 'rgba(15,23,42,.08)', border2: 'rgba(15,23,42,.15)',
-      accent: '#1e3a5f', accentTitle: '#1d4ed8', accent2: '#0d9488',
-      teal: '#0d9488', amber: '#d97706', green: '#16a34a', red: '#dc2626',
-      surface: '#ffffff', bg: '#f8fafc', bg3: '#f1f5f9',
-      glassBg: 'rgba(255,255,255,.08)', glassBorder: 'rgba(15,23,42,.08)',
-      displayFont: "'Syne', sans-serif", bodyFont: "'DM Sans', sans-serif",
-      monoFont: "'JetBrains Mono', monospace",
-    };
-  }
-
-  function _isDark() { return document.body.classList.contains('dark'); }
+  function _c() { return ChartTheme.getColors(); }
   function _isMobile() { return window.innerWidth < 768; }
-
-  /** Format large numbers compactly */
-  function _fmt(v) {
-    if (v == null) return '—';
-    if (Math.abs(v) >= 1e7) return '₹' + (v / 1e7).toFixed(2) + 'Cr';
-    if (Math.abs(v) >= 1e5) return '₹' + (v / 1e5).toFixed(1) + 'L';
-    if (Math.abs(v) >= 1000) return v.toLocaleString('en-IN');
-    return v.toFixed?.(1) ?? String(v);
-  }
 
   // ═══ 1. DAILY SALES AND FORECAST ═══
   // The range is drawn as an invisible line at the low end plus a filled gap up to the high end.

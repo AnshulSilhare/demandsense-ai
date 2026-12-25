@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>DemandSense AI - Demand forecast and stock planning</title>
 <meta name="description" content="DemandSense AI shows expected demand, which products will run out and what to order. Demo with generated Indian FMCG sample data.">
-<link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=4.3.0">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=4.4.0">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,9 +17,7 @@
 <!-- Apache ECharts -->
 <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
 
-<!-- styles.css: old styles, only the page reset is still used. app.css: every screen. -->
-<link rel="stylesheet" href="/static/css/styles.css?v=4.3.0">
-<link rel="stylesheet" href="/static/css/app.css?v=4.3.0">
+<link rel="stylesheet" href="/static/css/app.css?v=4.4.0">
 </head>
 <body class="ds">
 <script>
@@ -100,7 +98,7 @@ try { if (localStorage.getItem('ds-theme') === 'dark') document.body.classList.a
         <p class="ds-lead" id="ovLead">This usually takes a few seconds.</p>
         <button type="button" class="ds-btn ds-btn--main" id="ovFirst" hidden>See the forecast</button>
       </div>
-      <div class="ds-hero__chart" id="ovDays"></div>
+      <div id="ovDays"></div>
       <dl class="ds-figs" id="ovFigs"></dl>
     </div>
     <p class="ds-sr" id="ovStatus" role="status"></p>
@@ -142,7 +140,7 @@ try { if (localStorage.getItem('ds-theme') === 'dark') document.body.classList.a
             <li><i class="ds-key__forecast"></i>Forecast</li>
             <li id="fcBandKey"><i class="ds-key__band"></i>Likely range (95%)</li>
           </ul>
-          <div class="ds-chart" id="heroChart" role="img"></div>
+          <div class="ds-chart ds-chart--big" id="heroChart" role="img"></div>
           <p class="ds-note" id="fcRangeNote"></p>
           <details class="ds-more">
             <summary>See the daily numbers</summary>
@@ -412,12 +410,12 @@ try { if (localStorage.getItem('ds-theme') === 'dark') document.body.classList.a
 <div class="ds-toast" id="toastMsg" role="status" hidden></div>
 
 <!-- Scripts, in the order they need each other -->
-<script src="/static/js/chartTheme.js?v=4.3.0"></script>
-<script src="/static/js/detailDrawer.js?v=4.3.0"></script>
-<script src="/static/js/walkthroughGuide.js?v=4.3.0"></script>
-<script src="/static/js/charts.js?v=4.3.0"></script>
-<script src="/static/js/agentChat.js?v=4.3.0"></script>
-<script src="/static/js/overview.js?v=4.3.0"></script>
-<script src="/static/js/app.js?v=4.3.0"></script>
+<script src="/static/js/chartTheme.js?v=4.4.0"></script>
+<script src="/static/js/detailDrawer.js?v=4.4.0"></script>
+<script src="/static/js/walkthroughGuide.js?v=4.4.0"></script>
+<script src="/static/js/charts.js?v=4.4.0"></script>
+<script src="/static/js/agentChat.js?v=4.4.0"></script>
+<script src="/static/js/overview.js?v=4.4.0"></script>
+<script src="/static/js/app.js?v=4.4.0"></script>
 </body>
 </html>

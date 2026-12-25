@@ -24,23 +24,6 @@
       if (drawerClose) drawerClose.focus();
     },
 
-    openWithChart(title, introHTML, chartBuildFn) {
-      const contentHTML = `
-        ${introHTML}
-        <div class="drawer-chart" id="drawerChart" style="width:100%;height:280px;margin-top:1rem;"></div>
-      `;
-      this.open(title, contentHTML);
-      
-      // Wait a moment for drawer to transition before building chart
-      setTimeout(() => {
-        if (typeof chartBuildFn === 'function') {
-          chartBuildFn('drawerChart');
-        }
-      }, 350);
-      
-      this._hasChart = true;
-    },
-
     close() {
       const drawerOverlay = document.getElementById('drawerOverlay');
       const detailDrawer = document.getElementById('detailDrawer');
@@ -53,11 +36,6 @@
       openedFrom?.focus?.({ preventScroll: true });
       
       document.body.style.overflow = '';
-
-      if (this._hasChart && typeof window.ChartTheme !== 'undefined' && window.ChartTheme.dispose) {
-        window.ChartTheme.dispose('drawerChart');
-      }
-      this._hasChart = false;
 
       // Empty it once it has faded out, unless it was opened again in the meantime
       setTimeout(() => {
@@ -78,24 +56,6 @@
         <table class="ds-table ds-metrics">
           ${tableRows}
         </table>
-      `;
-    },
-
-    buildRankList(items) {
-      if (!items || !items.length) return '';
-      const listItems = items.map(item => `
-        <div class="rank-item">
-          <span class="rank-num">#${item.rank}</span>
-          <span class="rank-name">${item.name}</span>
-          ${item.bar !== undefined ? `<div class="rank-bar" style="width:${item.bar}%"></div>` : ''}
-          <span class="rank-value">${item.value}</span>
-        </div>
-      `).join('');
-      
-      return `
-        <div class="drawer-rank-list">
-          ${listItems}
-        </div>
       `;
     }
   };

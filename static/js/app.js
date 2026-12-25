@@ -1384,7 +1384,6 @@
   // ═══ SHARED WITH THE OTHER SCRIPTS ═══
   window.DemandSenseApp = {
     state, fmt, api: API, switchTab, products, setEngine, getForecast, settingsKey, orderDate, openProduct, suggestProduct,
-    retryLoad: () => { state.loadedKey = null; refresh(); },
   };
 
   // ═══ BOOT ═══

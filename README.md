@@ -19,11 +19,21 @@
 
 <br/>
 
-**[🚀 Live Demo](https://demandsense-ai-zagb.onrender.com/)** • **[🏛️ Multi-Agent War Room](#-module-06--enterprise-multi-agent-command-center)** • **[📊 5-Model Auto-ML Arena](#-module-02--auto-ml-model-benchmark-arena)** • **[📐 Mathematical Rigor](#-mathematical-rigor--operations-formulations)** • **[⚡ REST API Reference](#-rest-api-reference)** • **[🤝 Connect on LinkedIn](https://www.linkedin.com/in/anshul-silhare)**
+**[🚀 Live Demo](https://demandsense-ai-zagb.onrender.com/)** • **[The Six Screens](#the-six-screens)** • **[📊 How the Forecast Method Is Chosen](#-how-the-forecast-method-is-chosen)** • **[📐 Mathematical Rigor](#-mathematical-rigor--operations-formulations)** • **[⚡ REST API Reference](#-rest-api-reference)** • **[🤝 Connect on LinkedIn](https://www.linkedin.com/in/anshul-silhare)**
 
 ---
 
 </div>
+
+## What You See First
+
+The first screen answers three questions: what demand is expected, which products are at risk, and what to do next.
+
+![Overview screen: 11 of 20 products run out in the next 30 days, with the order to place first](docs/screenshots/overview.png)
+
+**All data is generated sample data, not a real company.** Stock is an assumed number that you can change on the page. The [live demo](https://demandsense-ai-zagb.onrender.com/) runs on a free server, so the first load can take about a minute.
+
+---
 
 ## 🎯 Executive Overview & Business Motivation
 
@@ -33,7 +43,7 @@ In the Indian Fast-Moving Consumer Goods (FMCG) ecosystem, demand fluctuates dra
 * **Over-buffering inventory** locks working capital in carrying costs ($25\%$ annual holding cost liability) and risks perishable inventory write-offs.
 * **Disconnected spreadsheets and legacy BI** report past sales reactively rather than proactively prescribing inventory interventions.
 
-**DemandSense AI** transforms supply chain operations from reactive reporting to **autonomous prescriptive mitigation**. It integrates **5-model time-series forecasting**, **stochastic safety stock optimization**, **price elasticity simulation**, and an **Autonomous Multi-Agent AI Command Center** into an enterprise Decision Support System (DSS).
+**DemandSense AI** transforms supply chain operations from reactive reporting to **autonomous prescriptive mitigation**. It integrates **5-model time-series forecasting**, **stochastic safety stock optimization**, **price elasticity simulation**, and an **Ask screen** (chat and ready-made checks) into one planning tool.
 
 ```
  ╭────────────────────────────────────────────────────────────────────────╮
@@ -56,8 +66,8 @@ In the Indian Fast-Moving Consumer Goods (FMCG) ecosystem, demand fluctuates dra
                                      │
                                      ▼
  ╭────────────────────────────────────────────────────────────────────────╮
- │                Enterprise Multi-Agent Command Center                   │
- │       Autonomous Sentinel · ReAct Copilot · Multi-Agent War Room       │
+ │                              Ask Screen                                │
+ │      Chat · Product Review · Compare Cases · All Products              │
  ╰───────────────────────────────────┬────────────────────────────────────╯
                                      │
                      ┌───────────────┴───────────────┐
@@ -99,7 +109,7 @@ flowchart TD
         SS & ROP --> PO["<b>Optimal PO Quantity</b><br/>max(0, 30d + SS - Current Stock)"]
     end
 
-    subgraph L4["<b>Layer 4: Enterprise Multi-Agent Command Center</b>"]
+    subgraph L4["<b>Layer 4: Product Review on the Ask Screen</b>"]
         direction TB
         RISK & PO --> DP["🔮 <b>Demand Planner Agent</b><br/>Trend & Festival Spikes"]
         RISK & PO --> IC["📦 <b>Inventory Controller</b><br/>SS, ROP & Replenishment"]
@@ -125,20 +135,65 @@ flowchart TD
 
 ---
 
-## 📦 Core Functional Modules Breakdown
+## The Six Screens
 
-### 📈 Module 01: Demand Intelligence & Indian Seasonality
-* **Historical vs Forecast Horizon**: Compares 3-year historical demand, 7-day rolling baseline, 30-day AI predicted trajectory, and **95% confidence intervals**.
-* **Additive Time-Series Decomposition**: Isolates historical patterns into three distinct orthogonal components:
-  1. **Macro Trend**: Long-term baseline growth trajectory.
-  2. **7-Day Retail Seasonality**: Recurring day-of-week shopping velocity (Sunday grocery spikes vs Tuesday dips).
-  3. **Irregular Residual Noise**: Gaussian error variance.
-* **Festival Uplift Multiplier Analysis**: Quantifies demand surges across major Indian cultural windows (Diwali $+180\%$, Holi $+40\%$, Monsoon $+140\%$).
-* **Cross-Period Correlation**: Dynamically correlates specific festival intervals with historical baselines to isolate true promotional uplift from organic consumption.
+Every screen starts with the decision. Details sit lower down for people who want them. It works on phones, tablets and laptops, in a light and a dark theme.
+
+### Overview
+All 20 products in one table: when each one runs out, how many units are short, how much to order and by when. The most urgent product is on top.
+
+### Forecast
+![Forecast screen: daily sales, the 30-day forecast and the order to place](docs/screenshots/forecast.png)
+
+* Past sales and the next 30 days, with a 95% likely range.
+* All five forecast methods with their error on the last 60 days, and which one is used.
+* Trend and weekly pattern, what drives the forecast, and the effect of festivals.
+
+### Stock
+![Stock screen: the run-out day, the reorder point and the units needed for 30 days](docs/screenshots/stock.png)
+
+* The day stock runs out if nothing is ordered.
+* Where the **reorder point** (order when stock falls to this level) and the **safety stock** (extra units for busy days or late deliveries) come from.
+* Sales by region, and an ABC ranking of products by share of revenue.
+
+### What-if
+![What-if screen: sliders beside the result, compared with the current plan](docs/screenshots/what-if.png)
+
+Three ready-made cases and five sliders. The result is always compared with the current plan.
+
+| Slider | Range |
+| :--- | :--- |
+| Demand | -50% to +100% |
+| Extra delivery time | 0 to 30 days |
+| Selling price | -30% to +30% |
+| Price sensitivity (elasticity) | -3.0 to 0.0 |
+| Lift from an offer | 0% to +50% |
+
+### Order
+![Order screen: the draft purchase order and its dates](docs/screenshots/order.png)
+
+* A draft purchase order with quantity, dates and value. Nothing is sent to a supplier.
+* The sum behind the quantity: expected sales + safety stock - units in stock.
+* Downloads: the order as a CSV file and a one-page summary as a PDF file.
+
+### Ask
+![Ask screen: a chat answer with its label and the numbers behind it](docs/screenshots/ask.png)
+
+| Part | What it does |
+| :--- | :--- |
+| **Chat** | Answers questions about one product and shows which calculations were used. |
+| **Product review** | Looks at one product from three sides: demand, stock and money. |
+| **Compare cases** | Puts four plans side by side: current plan, promotion, late supplier and higher price. |
+| **All products** | Quick check of all 20 products. It assumes 1,500 units in stock for each. |
+
+Every answer has a label: `Gemini` or `Rule-based answer`. Without a Gemini key, fixed rules write the answers and everything still works. The chat can call five tools: `run_demand_forecast`, `check_inventory_status`, `get_upcoming_festivals`, `run_whatif_scenario` and `list_available_skus`.
+
+### On a phone
+![Overview, What-if, Order and Ask on a phone](docs/screenshots/phone.png)
 
 ---
 
-### 🏆 Module 02: Auto-ML Model Benchmark Arena
+## 🏆 How the Forecast Method Is Chosen
 
 The engine trains and evaluates 5 diverse algorithms simultaneously against an unseen **60-day out-of-time test set**:
 
@@ -168,153 +223,6 @@ How to read these numbers:
 | **WAPE** | Weighted Absolute Percentage Error | $\frac{\sum \|y - \hat{y}\|}{\sum y} \times 100$ | Volume-weighted error robust to intermittent zero-demand periods. |
 
 * **XGBoost Feature Importance Attribution**: Quantifies top Gini-split drivers, revealing the mathematical influence of festival proximities (`days_to_diwali`), historical lags (`lag_7`, `lag_14`), and rolling statistics.
-
----
-
-### 🏬 Module 03: Inventory Control Tower
-* **30-Day Stock Trajectory Depletion Curve**: Simulates daily warehouse inventory depletion against incoming shipments, **Reorder Point (ROP)**, and **Safety Stock (SS)** thresholds.
-* **National Regional Distribution Network**: Maps consumption across North (Delhi NCR), West (Mumbai), South (Chennai), East (Kolkata), and Central (Nagpur) distribution nodes with volume proportional to turnover.
-* **ABC-Pareto SKU Classification Matrix**: Automatically categorizes all 20 SKUs into:
-  * **Class A** (Top 80% revenue, 99% SLA, $Z = 2.33$)
-  * **Class B** (Next 15% revenue, 95% SLA, $Z = 1.65$)
-  * **Class C** (Bottom 5% revenue, 90% SLA, $Z = 1.28$)
-
----
-
-### 🎛️ Module 04: What-If Stress Simulator with Price Elasticity
-
-The simulation engine models supply chain resilience under extreme operational disruptions using 5 interactive stress variables:
-
-```mermaid
-flowchart TD
-    START(["<b>Daily Portfolio Scan</b><br/>Target SKU & Region"]) --> EVAL{"<b>Days of Supply (DOS)</b><br/>Current Stock / Daily Forecast"}
-    
-    EVAL -->|DOS > Lead Time + Buffer| BAL["🟢 <b>Inventory Balanced</b><br/>Absorb Operational Risk<br/>Zero immediate capital expenditure"]
-    
-    EVAL -->|DOS ≤ Lead Time + Buffer| BREACH{"<b>Reorder Point (ROP) Breached?</b><br/>Current Stock ≤ ROP Threshold"}
-    
-    BREACH -->|No| MON["🟡 <b>Elevated Monitoring</b><br/>Flag for Next Procurement Cycle<br/>Monitor supplier transit times"]
-    
-    BREACH -->|Yes| RISK{"<b>Rupee Revenue at Risk (₹)</b><br/>Stockout Units × Unit Price"}
-    
-    RISK -->|Risk < Expedite Premium| STD["📦 <b>Standard Reorder Trigger</b><br/>Dispatch Normal PO<br/>Replenish to Target SS Level"]
-    
-    RISK -->|Risk ≥ Expedite Premium| EXP["⚡ <b>Critical Expedited Intervention</b><br/>Trigger Priority Air/Express PO<br/>Safeguards High-Margin SLA (99%)"]
-
-    style START fill:#1e293b,stroke:#94a3b8,color:#f8fafc
-    style EVAL fill:#1e1b4b,stroke:#818cf8,color:#f8fafc
-    style BAL fill:#064e3b,stroke:#34d399,color:#f8fafc
-    style BREACH fill:#78350f,stroke:#fbbf24,color:#f8fafc
-    style MON fill:#713f12,stroke:#facc15,color:#f8fafc
-    style RISK fill:#4c0519,stroke:#fb7185,color:#f8fafc
-    style STD fill:#1e3a5f,stroke:#60a5fa,color:#f8fafc
-    style EXP fill:#831843,stroke:#f43f5e,color:#f8fafc
-```
-
-* **5 Stress Parameters**:
-  1. *Supplier Lead Time Delay* ($-5$ to $+15$ days)
-  2. *Demand Surge / Collapse* ($-50\%$ to $+100\%$)
-  3. *Selling Price Adjustment* ($-30\%$ to $+50\%$)
-  4. *Price Elasticity Coefficient* ($-3.0$ to $0.0$, default $-1.2$)
-  5. *Promotional Campaign Boost* ($0\%$ to $+80\%$)
-* **Real-Time Divergence Tracking**: Calculates baseline vs simulated stock divergence, issuing automated **`⚠ CRITICAL STOCKOUT`** warnings when projected stock reaches zero.
-
----
-
-### 📋 Module 05: Prescriptive AI & Logistics Execution
-* **4 Executive Action Cards**:
-  1. *Executive Situation Summary*
-  2. *Immediate Procurement Directive*
-  3. *Financial Rupee Exposure & Holding Liability*
-  4. *AI Model Rationale & Forecast Reliability*
-* **Purchase Order (PO) Automation**: Computes precise replenishment quantities, supplier dispatch schedules, and required delivery deadlines.
-* **Executive Document Exporter**: Automated generation of **Purchase Order CSV** datasets and **1-Page Executive PDF Briefs** as file downloads.
-
----
-
-## 🤖 Module 06: Enterprise Multi-Agent Command Center
-
-DemandSense AI features a **Multi-Agent Collaborative AI Architecture** operating across 5 autonomous modes:
-
-```
-                      ╭─────────────────────────────────────────╮
-                      │   Enterprise Agentic Command Center     │
-                      ╰────────────────────┬────────────────────╯
-                                           │
-         ┌───────────────────┬─────────────┴───────┬───────────────────┐
-         ▼                   ▼                     ▼                   ▼
-  🛡️ LIVE SENTINEL   💬 REACT COPILOT      🏛️ WAR ROOM        🔮 SCENARIOS
-  • Background Scan   • Natural Dialogue    • Specialist Panel   • 4 Stress Paths
-  • Stockout Alerts   • Collapsible XAI     • Executive Brief    • Scoring Matrix
-```
-
-### 1. 🛡️ Live Sentinel (`Autonomous Portfolio Monitoring`)
-* Continuous background daemon evaluating all 20 national SKUs against current warehouse inventory, supplier lead times, and upcoming festival proximity.
-* Automatically triggers proactive stockout alerts upon detecting imminent supply chain vulnerabilities.
-
-### 2. 💬 ReAct Copilot (`Conversational Decision Support`)
-* **Natural Language Decision Interface**: Multi-turn dialogue allowing operations managers to query forecasts, stockout risks, and scenario outcomes conversationally.
-* **Conversational Memory & Context Persistence**: Retains active product SKU, territory, and previous parameters across turns.
-* **Explainable AI (XAI) Reasoning Traces**: Complete visibility into tool-calling arguments, intermediate math, and decision rationales.
-* **5 Enterprise Function Calling Tools**:
-  * `run_demand_forecast`: Executes multi-model forecast on target SKU and region.
-  * `check_inventory_status`: Evaluates stock, DOS, ROP, and stockout probability.
-  * `get_upcoming_festivals`: Retrieves festival dates and demand uplift multipliers.
-  * `run_whatif_scenario`: Executes parametric simulation with price elasticity.
-  * `list_available_skus`: Returns product catalog, categories, and service tiers.
-
-### 3. 🏛️ Multi-Agent War Room (`Cross-Functional Decision Hub`)
-
-When complex supply-demand trade-offs emerge, a panel of **3 specialized domain agents** execute in parallel:
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Ops as Operations Director
-    participant Sentinel as 🛡️ Live Sentinel
-    participant WarRoom as 🏛️ Multi-Agent War Room
-    participant Planner as 🔮 Demand Planner
-    participant Controller as 📦 Inventory Controller
-    participant Risk as 💰 Risk Analyst
-    participant Synthesizer as ⚡ Executive Synthesizer
-    participant ERP as 📋 ERP / PO Trigger
-
-    Sentinel->>WarRoom: 🚨 Alert: SKU001 Stockout Risk in Mumbai (Diwali -10d)
-    Ops->>WarRoom: Request Autonomous Decision Review
-    
-    par Parallel Specialist Evaluation
-        WarRoom->>Planner: Analyze Festival Spike & Trend
-        Planner-->>WarRoom: Forecast +180% Surge (14,200 Units/mo)
-    and
-        WarRoom->>Controller: Compute Safety Stock & Lead Time Buffer
-        Controller-->>WarRoom: Current DOS = 4.2 Days (Breach imminent)
-    and
-        WarRoom->>Risk: Model Financial Liability & Capital
-        Risk-->>WarRoom: Rupee Risk = ₹8.45 Lakhs; Holding Cost = ₹42K
-    end
-
-    WarRoom->>Synthesizer: Aggregate Specialist Evidence & Disagreements
-    Note over Synthesizer: Resolves trade-off: Expedite PO to safeguard ₹8.45L vs ₹42K carrying cost
-    Synthesizer-->>Ops: ⚡ Executive Verdict: Approve Expedited Reorder (9,800 Units)
-    Synthesizer->>ERP: Dispatch Automated Purchase Order & PDF Brief
-```
-
-* 🔮 **Demand Planner Agent**: Focuses on macro trend extrapolation, festival demand surges, and seasonality attribution.
-* 📦 **Inventory Controller Agent**: Focuses on safety stock buffers, ROP breaches, warehouse days of supply, and exact replenishment units.
-* 💰 **Financial Risk Analyst Agent**: Focuses on rupee capital exposure ($₹\text{ Lakhs}$), carrying costs, and financial stress testing.
-* ⚡ **Executive Synthesis Engine**: Reconciles conflicting specialist recommendations into a unified, definitive CSCO directive.
-
-### 4. 📋 Executive 20-SKU Portfolio Intelligence Brief
-* Performs a holistic portfolio audit across all 20 product lines and 5 distribution regions in a single execution pass.
-* Aggregates **Total Portfolio Rupee Revenue at Risk**, categorizes SKUs by urgency (Critical / Warning / Balanced), and outputs prioritized procurement instructions.
-
-### 5. 🔮 Scenario Planning Copilot (`Automated What-If Analysis`)
-* Concurrently evaluates **4 strategic supply scenarios**:
-  1. **Baseline**: Current trend under contractual lead times and base pricing.
-  2. **Aggressive Promo**: $+40\%$ promotional demand surge with $-10\%$ price promotion.
-  3. **Supply Disruption**: $+7$ days supplier delay during festival ramp-up.
-  4. **Conservative Reserve**: $+15\%$ buffer stock increase to protect SLA compliance.
-* Scores alternatives based on risk versus reward, recommending the mathematically optimal course of action.
 
 ---
 
@@ -504,9 +412,13 @@ demand_forecasting_engine/
 │   ├── llm_agent.py                # Prescriptive reasoning agent (Gemini + Offline fallback)
 │   ├── agent_harness.py            # ReAct agent loop & dynamic tool registry
 │   ├── agent_tools.py              # Function calling tool definitions
-│   ├── agent_warroom.py            # 3-specialist Multi-Agent War Room engine
+│   ├── agent_warroom.py            # Product review: 3 specialist roles
 │   ├── analytics_helpers.py        # Time-series decomposition, radar prep & SVG sparklines
 │   └── pdf_exporter.py             # ReportLab 1-page executive brief generator
+│
+├── 📂 static/                      # Web page: index.html, css/app.css and js/ (Apache ECharts for charts)
+├── 📂 docs/screenshots/            # Screenshots used in this file
+├── 📂 tests/                       # Tests with a fake Gemini
 │
 ├── 📂 data/                        # Datasets (Auto-generated on initialization)
 │   ├── 📂 raw/                     # 109,600 daily transaction records
