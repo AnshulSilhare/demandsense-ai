@@ -168,7 +168,6 @@
     const btn = el('themeToggle');
     if (!btn) return;
     const next = document.body.classList.contains('dark') ? 'Light' : 'Dark';
-    btn.textContent = next;
     btn.setAttribute('aria-label', `${next} theme`);
   }
 

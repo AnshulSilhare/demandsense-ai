@@ -77,7 +77,7 @@
                     borderWidth: 1,
                     padding: [8, 12],
                     textStyle: { color: colors.text, fontFamily: colors.bodyFont, fontSize: 13 },
-                    extraCssText: 'border-radius: 6px; box-shadow: none; pointer-events: none;',
+                    extraCssText: 'border-radius: 10px; box-shadow: none; padding: 10px 12px; pointer-events: none;',
                     position: function (pos, params, dom, rect, size) {
                         // On mobile / touch screens (< 768px), position cleanly docked at the top
                         // so it NEVER covers the finger, data points, or plot curves!

@@ -49,7 +49,7 @@ const Charts = (() => {
 
     const series = [{
       name: 'Past sales', type: 'line', symbol: 'none', data: history.map(d => d.units_sold),
-      lineStyle: { color: c.past, width: 1.6 }, itemStyle: { color: c.past }, z: 2,
+      lineStyle: { color: c.past, width: 1.8 }, itemStyle: { color: c.past }, z: 2,
     }];
 
     if (showRange) {
@@ -57,13 +57,13 @@ const Charts = (() => {
       series.push({ ...hidden, name: 'Low', data: [...gap, ...forecast.map(d => d.lower_bound)] });
       series.push({
         ...hidden, name: 'High', data: [...gap, ...forecast.map(d => d.upper_bound - d.lower_bound)],
-        areaStyle: { color: c.accent, opacity: 0.18 },
+        areaStyle: { color: c.accent, opacity: 0.14 },
       });
     }
 
     series.push({
       name: 'Forecast', type: 'line', symbol: 'none', data: [...gap, ...forecast.map(d => d.predicted_units)],
-      lineStyle: { color: c.accent, width: 2.4 }, itemStyle: { color: c.accent }, z: 3,
+      lineStyle: { color: c.accent, width: 2.6 }, itemStyle: { color: c.accent }, z: 3,
       markLine: {
         silent: true, symbol: 'none',
         data: [{ xAxis: forecast[0].date }],
@@ -92,7 +92,7 @@ const Charts = (() => {
       grid: { left: 0, right: phone ? 8 : 16, top: 32, bottom: 4, containLabel: true },
       xAxis: {
         type: 'category', data: dates, boundaryGap: false,
-        axisTick: { show: false }, axisLine: { lineStyle: { color: c.border } },
+        axisTick: { show: false }, axisLine: { show: false },
         axisLabel: {
           interval: (i, v) => ticks.has(v), hideOverlap: true, fontSize: 13, fontFamily: c.bodyFont, color: c.text2,
           formatter: v => new Date(v).toLocaleDateString('en-IN', long ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' }),

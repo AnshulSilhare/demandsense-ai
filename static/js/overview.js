@@ -61,7 +61,7 @@ window.Overview = (() => {
     const order = !ready ? '' : r.order > 0
       ? `<span class="ds-only-phone">Order </span><span class="ds-strong">${num(r.order)}</span><span class="ds-only-phone"> units by ${day(r.lowDate)}</span>`
       : '<span class="ds-only-phone">No order needed yet</span><span class="ds-only-wide">0</span>';
-    return `<tr role="row">
+    return `<tr role="row" data-open="${esc(r.product.sku_id)}">
       <td role="cell"><button type="button" class="ds-link" data-product="${esc(r.product.sku_id)}">${esc(r.product.name)}</button></td>
       <td role="cell">${statusTag(r)}</td>
       <td role="cell" class="ds-ov-cover">${bar}</td>
@@ -101,6 +101,37 @@ window.Overview = (() => {
       <div><dt>units suggested to order</dt><dd>${sum('recommended_po_qty_units')}</dd></div>`;
   }
 
+  // How many products are out of stock on each day, counted from the API's daily stock numbers
+  function drawDays(done) {
+    const { day } = app().fmt;
+    const box = el('ovDays');
+    const ok = rows.filter(r => r.impact);
+    const days = ok[0]?.days || [];
+    const counts = days.map((_, i) => ok.filter(r => r.days[i]?.projected_stock <= 0).length);
+    const most = Math.max(0, ...counts);
+    box.hidden = done && !most;
+    if (box.hidden) return;
+    if (!done) {
+      box.innerHTML = `<p class="ds-hero__label">Products out of stock each day</p><div class="ds-days ds-days--wait" aria-hidden="true">${'<i></i>'.repeat(30)}</div>`;
+      return;
+    }
+    const last = counts.length - 1;
+    const mid = Math.floor(last / 2);
+    const label = i => `On ${day(days[i].date)}, ${plural(counts[i], 'product is', 'products are')} out of stock`;
+    const summary = `Without new orders, ${plural(counts[last], 'product is', 'products are')} out of stock by ${day(days[last].date)}`;
+    box.innerHTML = `<p class="ds-hero__label" id="ovDaysText">${summary}</p>
+      <div class="ds-days" role="img" aria-label="Column chart of products out of stock each day. ${label(0)}. ${label(mid)}. ${label(last)}.">
+        ${counts.map((n, i) => `<i data-day="${i}"${n ? '' : ' class="is-none"'}><b style="height:${n / most * 100}%"></b></i>`).join('')}
+      </div>
+      <div class="ds-axis" aria-hidden="true"><span>${day(days[0].date)}</span><span>${day(days[mid].date)}</span><span>${day(days[last].date)}</span></div>`;
+    const bars = box.querySelector('.ds-days');
+    bars.addEventListener('pointerover', e => {
+      const bar = e.target.closest('[data-day]');
+      if (bar) el('ovDaysText').textContent = label(+bar.dataset.day);
+    });
+    bars.addEventListener('pointerleave', () => { el('ovDaysText').textContent = summary; });
+  }
+
   function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
 
   function drawHeadline() {
@@ -130,6 +161,9 @@ window.Overview = (() => {
     el('ovLead').textContent = lead;
     el('ovStatus').textContent = `${title}. ${lead}`;
 
+    el('ovFirst').hidden = !out.length;
+    el('ovFirst').dataset.product = first.product.sku_id;
+
     el('ovProblem').hidden = !failed;
     if (failed) {
       el('ovProblem').innerHTML = `<h2 class="ds-h2">${plural(failed, 'product is', 'products are')} missing from this list</h2>
@@ -142,7 +176,7 @@ window.Overview = (() => {
     el('ovTitle').textContent = 'The server did not answer';
     el('ovLead').textContent = '';
     el('ovStatus').textContent = 'The server did not answer.';
-    el('ovBody').hidden = true;
+    el('ovBody').hidden = el('ovDays').hidden = el('ovFigs').hidden = el('ovFirst').hidden = true;
     el('ovProblem').hidden = false;
     el('ovProblem').innerHTML = `<h2 class="ds-h2">No forecasts to show yet</h2>
       <p>The free server sleeps when nobody is using it, and waking it can take about a minute. Wait a moment, then try again.</p>
@@ -158,13 +192,14 @@ window.Overview = (() => {
     const products = a.products();
     rows = products.map(product => ({ product }));
 
-    el('ovBody').hidden = false;
-    el('ovProblem').hidden = true;
+    el('ovBody').hidden = el('ovFigs').hidden = false;
+    el('ovProblem').hidden = el('ovFirst').hidden = true;
     el('ovTitle').textContent = `Checking stock for ${plural(products.length, 'product', 'products')}`;
     el('ovLead').textContent = a.state.dataset
       ? 'Forecasts for your own file are worked out from scratch, so each product can take a while.'
       : 'This usually takes a few seconds.';
     drawFigures(false);
+    drawDays(false);
     drawTable();
 
     const started = Date.now();
@@ -205,6 +240,7 @@ window.Overview = (() => {
     if (rows.some(r => r.failed)) shownKey = null;   // so coming back tries again
     drawTable();
     drawFigures(true);
+    drawDays(true);
     drawHeadline();
     a.suggestProduct(sortRows(rows)[0].product.sku_id);
   }
@@ -212,6 +248,9 @@ window.Overview = (() => {
   document.addEventListener('click', e => {
     const link = e.target.closest('#overview [data-product]');
     if (link) return app().openProduct(link.dataset.product);
+    // A click anywhere on the row does the same as the product name
+    const row = e.target.closest('#ovTable [data-open]');
+    if (row && !String(window.getSelection())) return app().openProduct(row.dataset.open);
     if (e.target.closest('#ovProblem [data-retry]')) load({ force: true });
   });
 
