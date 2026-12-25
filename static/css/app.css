@@ -1,6 +1,6 @@
 /* DemandSense AI: planner's worksheet.
    New styles only. Class names start with "ds-" so they never meet the old ones in styles.css.
-   Screens moved here so far: header, menu, filters, Overview, Forecast, Stock, What-if, side panel. */
+   Every screen uses this file. */
 
 /* 1. Tokens. The dark "ink" panel holds the decision on each screen, in both themes. */
 :root {
@@ -357,6 +357,130 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
 .ds-metrics td { padding: 12px 0; vertical-align: top; white-space: nowrap; }
 .ds-metrics tr:last-child th { border-bottom: 0; }
 
+/* Order */
+.ds-hero--order { grid-template-columns: minmax(0, 1fr) minmax(0, 400px); }
+.ds-hero--order .ds-h1 { font-size: 36px; }
+.ds-hero .ds-filenote { min-height: 20px; margin-top: 12px; }
+.ds-hero .ds-filenote:empty { min-height: 0; margin-top: 0; }
+.ds-hero--order .ds-hero__text { display: flex; flex-direction: column; align-self: stretch; justify-content: center; }
+.ds-btn[aria-disabled="true"] { opacity: .6; cursor: default; }
+/* The sheet is white in both themes, so it sets its own ink */
+.ds-slip { --ds-ink: #0f1824; --ds-ink2: #546071; --ds-line: #e5e9ee; padding: 20px 24px; color: var(--ds-ink); background: #ffffff; border-radius: 12px; }
+.ds-slip__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ds-slip__head h2 { font-size: 18px; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; }
+.ds-ink .ds-slip .ds-tag { color: var(--ds-ink2); background: #f0f2f5; }
+.ds-slip dl { margin-top: 12px; }
+.ds-slip div:has(> dt) { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 8px 0; border-top: 1px solid var(--ds-line); }
+.ds-slip dt { color: var(--ds-ink2); }
+.ds-slip dd { font-weight: 600; text-align: right; }
+.ds-slip div.ds-slip__total { padding-top: 12px; border-top: 2px dashed var(--ds-line); }
+.ds-slip__total dt { font-weight: 500; color: var(--ds-ink); }
+.ds-slip__total dd { font-size: 24px; line-height: 1.2; letter-spacing: -0.02em; }
+.ds-slip dl + .ds-note { margin-top: 8px; }
+dl.ds-slip > div:first-child { border-top: 0; }
+
+/* Dates on a line, left to right */
+.ds-dates { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: 40px; list-style: none; }
+.ds-dates li { position: relative; padding: 24px 16px 0 0; }
+.ds-dates li::before { content: ''; position: absolute; top: 5px; left: 0; right: 0; height: 2px; background: var(--ds-line); }
+.ds-dates li:last-child::before { right: auto; width: 12px; }
+.ds-dates li::after { content: ''; position: absolute; top: 0; left: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--ds-past); }
+.ds-dates .is-do::after { background: #ffffff; }
+.ds-dates .is-risk::after { background: var(--ds-panel-risk); }
+.ds-dates strong { display: block; font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
+.ds-dates .is-risk strong { color: var(--ds-panel-risk); }
+.ds-dates span { display: block; color: var(--ds-ink2); }
+
+.ds-duo--order { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.ds-sum { margin-top: 8px; }
+.ds-sum th { padding: 12px 12px 12px 0; font-size: 15px; font-weight: 400; vertical-align: baseline; color: var(--ds-ink); }
+.ds-sum td { padding: 12px 0; font-weight: 500; vertical-align: baseline; }
+.ds-sum .ds-note { display: block; }
+.ds-duo--order > .ds-panel { display: flex; flex-direction: column; align-items: flex-start; }
+.ds-duo--order .ds-panelhead { align-self: stretch; }
+#orChangeBtn { margin-top: auto; }
+#orSumNote { margin-bottom: 16px; }
+.ds-sum .ds-sum__sign { width: 20px; color: var(--ds-ink2); }
+.ds-sum tr:nth-last-child(2) > * { border-bottom-color: var(--ds-control); }
+.ds-sum .ds-sum__end > * { font-weight: 600; border-bottom: 0; }
+.ds-sum__end .ds-num { font-size: 20px; letter-spacing: -0.01em; }
+
+/* Who wrote a text */
+.ds-engine { display: inline-flex; align-items: center; padding: 2px 10px; font-size: 13px; line-height: 1.6; font-weight: 500; color: var(--ds-ink2); background: var(--ds-bg); border: 1px solid var(--ds-line); border-radius: 99px; white-space: nowrap; }
+.ds-engine--gemini { color: var(--ds-accent); background: var(--ds-accent-soft); border-color: var(--ds-accent-soft); }
+.ds-ink .ds-engine { color: #ffffff; background: var(--ds-panel-line); border-color: var(--ds-panel-line); }
+.ds-hint { margin-top: 12px; padding: 12px 16px; font-size: 14px; background: var(--ds-bg); border-radius: 10px; }
+.ds-summary { display: grid; gap: 12px; margin: 12px 0 16px; }
+.ds-summary dt { font-size: 14px; color: var(--ds-ink2); }
+.ds-summary__wait, #orSummary > p { margin: 12px 0; }
+
+/* Ask */
+.ds-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 40px; margin-top: 16px; }
+.ds-pick__in { display: flex; align-items: center; gap: 12px; }
+.ds-pick label { font-weight: 500; }
+.ds-pick .ds-input { width: 260px; }
+.ds-chat { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; margin-top: 16px; }
+.ds-chat__main { display: flex; flex-direction: column; min-height: max(320px, min(440px, calc(100vh - 460px))); background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: 16px; }
+.ds-chat__log { flex: 1; display: flex; flex-direction: column; gap: 24px; padding: 24px; }
+.ds-chat__log:empty::before { content: attr(data-empty); margin: auto; max-width: 24ch; font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; text-align: center; text-wrap: balance; }
+.ds-chat__side { position: sticky; top: 80px; padding: 20px; background: var(--ds-surface); border: 1px solid var(--ds-line); border-radius: 16px; }
+.ds-try { display: grid; gap: 8px; margin-top: 4px; }
+.ds-try .ds-btn { justify-content: flex-start; white-space: normal; text-align: left; }
+.ds-chat__side .ds-link { margin-top: 16px; min-height: 32px; }
+.ds-compose { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 12px; background: var(--ds-surface); border-top: 1px solid var(--ds-line); border-radius: 0 0 16px 16px; }
+.ds-compose .ds-input { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; font-weight: 400; }
+.ds-compose .ds-input::placeholder { color: var(--ds-ink2); opacity: 1; }
+.ds-compose .ds-btn { min-height: 44px; padding: 8px 20px; }
+.ds-say { align-self: flex-end; max-width: 85%; padding: 10px 16px; overflow-wrap: anywhere; background: var(--ds-accent-soft); border-radius: 16px 16px 4px 16px; }
+.ds-ans { max-width: 72ch; min-width: 0; }
+.ds-ans--wait { color: var(--ds-ink2); }
+.ds-ans--wait p::after, p.ds-ans--wait::after { content: ''; display: inline-block; width: 1.2em; text-align: left; animation: ds-dots 1.2s steps(1) infinite; }
+@keyframes ds-dots { 0% { content: '.'; } 33% { content: '..'; } 66% { content: '...'; } }
+.ds-ans .ds-actions { margin-top: 16px; }
+.ds-ans__text { overflow-wrap: anywhere; }
+.ds-ans__text > * + * { margin-top: 12px; }
+.ds-ans > .ds-ans__text, .ds-panel > .ds-ans__text { margin-top: 12px; }
+.ds-ans h3 { font-size: 18px; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; }
+.ds-ans__text h4 { margin-bottom: 4px; font-size: 14px; font-weight: 500; color: var(--ds-ink2); }
+.ds-ans__text strong { font-weight: 600; }
+.ds-ans__text ul, .ds-ans__text ol { display: grid; gap: 4px; padding-left: 20px; }
+.ds-ans__text code { font: inherit; }
+.ds-ans__do { padding: 12px 16px; background: var(--ds-accent-soft); border-radius: 12px; }
+.ds-ans__do h4 { color: var(--ds-ink); }
+.ds-steps { display: grid; gap: 12px; margin-top: 8px; padding-left: 20px; }
+.ds-steps pre { max-height: 160px; margin-top: 4px; padding: 12px; overflow: auto; font: 400 13px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ds-ink2); background: var(--ds-bg); border-radius: 10px; }
+
+.ds-trio, .ds-caselist { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.ds-caselist { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ds-caselist .ds-panel { padding: 20px; }
+.ds-caselist .ds-note { margin-top: 4px; }
+.ds-panelhead .ds-tag { margin: -1px 0; }
+.ds-caselist .is-top { border-color: var(--ds-ok); }
+.ds-big { margin-top: 16px; color: var(--ds-ink2); }
+.ds-big strong { display: block; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; color: var(--ds-ink); }
+.ds-list { margin-top: 12px; }
+.ds-list div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 0; border-top: 1px solid var(--ds-line); }
+.ds-list dt { color: var(--ds-ink2); }
+.ds-list dd { font-weight: 600; text-align: right; }
+.ds-all th[scope="row"] { font-size: 15px; vertical-align: middle; }
+/* The heading of a dark panel lines up with the label beside it */
+.ds-panelhead .ds-decision__title { margin-top: 0; }
+.ds-ink .ds-panelhead + .ds-lead { margin-top: 12px; color: var(--ds-panel-ink2); }
+.ds-all .ds-num { white-space: nowrap; }
+.ds-all__why { color: var(--ds-ink2); }
+
+/* Guide, inside the side panel */
+.ds-guidenav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-bottom: 20px; padding: 4px; background: var(--ds-bg); border-radius: 12px; }
+.ds-guidenav button { min-height: 40px; font: 500 14px/1.4 var(--ds-font); color: var(--ds-ink2); background: none; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
+.ds-guidenav button:hover { color: var(--ds-ink); }
+.ds-guidenav [aria-pressed="true"] { color: var(--ds-accent); background: var(--ds-surface); border-color: var(--ds-control); }
+.ds-guide { counter-reset: step; display: grid; gap: 16px; margin: 20px 0; list-style: none; }
+.ds-guide li { counter-increment: step; position: relative; padding-left: 40px; }
+.ds-guide li::before { content: counter(step); position: absolute; left: 0; top: -2px; display: grid; place-items: center; width: 28px; height: 28px; font-size: 14px; font-weight: 600; color: var(--ds-accent); background: var(--ds-accent-soft); border-radius: 50%; }
+.ds-guide strong { font-weight: 600; }
+.ds-guide p { color: var(--ds-ink2); }
+.ds-guide p strong { font-weight: 500; color: var(--ds-ink); }
+
 /* 8. Tablet: the menu moves to the bottom of the screen */
 @media (max-width: 900px) {
   .ds-header { position: static; }
@@ -372,7 +496,31 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
   .ds-hero .ds-h1 { font-size: 32px; }
   .ds-ink > .ds-btn { width: auto; }
   .ds-hero--stock { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ds-hero--stock .ds-h1 { font-size: 28px; }
+  .ds-hero--stock .ds-h1, .ds-hero--order .ds-h1 { font-size: 28px; }
+  .ds-hero--order { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ds-slip { padding: 16px 20px; }
+
+  /* Dates run from top to bottom */
+  .ds-dates { grid-auto-flow: row; margin-top: 24px; }
+  .ds-dates li { padding: 0 0 20px 28px; }
+  .ds-dates li:last-child { padding-bottom: 0; }
+  .ds-dates li::before { top: 8px; bottom: -8px; left: 5px; right: auto; width: 2px; height: auto; }
+  .ds-dates li:last-child::before { display: none; }
+  .ds-dates li::after { top: 7px; }
+
+  .ds-duo--order { grid-template-columns: minmax(0, 1fr); }
+
+  /* Ask: the question box comes first, the ready-made questions sit under it */
+  .ds-chat { grid-template-columns: minmax(0, 1fr); }
+  .ds-chat__side { position: static; padding: 16px 20px; }
+  .ds-try { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ds-try .ds-note { grid-column: 1 / -1; }
+  .ds-chat__main { min-height: 0; }
+  .ds-chat__log:empty { display: none; }
+  .ds-chat__log:empty + .ds-compose { border-top: 0; border-radius: 16px; }
+  .ds-compose { bottom: calc(61px + env(safe-area-inset-bottom, 0px)); }
+  .ds-trio { grid-template-columns: minmax(0, 1fr); }
+  .ds-caselist { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   /* What-if: result first, then two columns of sliders, then the chart. A thin bar keeps the result in view. */
   .ds-lab { grid-template: "result" "levers" "chart" / minmax(0, 1fr); }
@@ -421,7 +569,26 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
   .ds-only-phone { display: inline; }
   .ds-only-wide { display: none; }
 
-  .ds-hero--stock { grid-template-columns: minmax(0, 1fr); }
+  .ds-hero--stock, .ds-hero--order { grid-template-columns: minmax(0, 1fr); }
+  .ds-hero--order .ds-actions { flex-direction: column; }
+  .ds-slip { padding: 16px; }
+
+  .ds-modes .ds-btn { min-height: 44px; justify-content: center; align-items: center; text-align: center; }
+  .ds-modes small { display: none; }
+  .ds-pick__in, .ds-pick .ds-input { width: 100%; }
+  .ds-try { grid-template-columns: minmax(0, 1fr); }
+  .ds-try .ds-btn, .ds-guidenav button { min-height: 44px; }
+  .ds-chat__log { gap: 20px; padding: 16px; }
+  .ds-caselist { grid-template-columns: minmax(0, 1fr); }
+  .ds-all, .ds-all tbody { display: block; }
+  .ds-all thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ds-all tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--ds-line); }
+  .ds-all tbody tr:last-child { border-bottom: 0; }
+  .ds-all td, .ds-all th[scope="row"] { padding: 0; border: 0; }
+  .ds-all .ds-link { min-height: 32px; }
+  .ds-all .ds-num { order: 1; }
+  .ds-all__why { grid-row: 2; grid-column: 1; font-size: 14px; }
+
   .ds-actions { margin-top: 20px; }
   .ds-hero .ds-actions { flex-wrap: nowrap; }
   .ds-hero .ds-actions .ds-btn { flex: 1 1 auto; width: auto; min-height: 44px; padding: 8px 10px; font-size: 14px; }
@@ -460,17 +627,7 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
   .ds *, .ds *::before, .ds *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
-/* 10. The closed chat sits just off screen, so its shadow must not show. "inert" in the HTML keeps the Tab key out. */
-.ds .ai-chat-panel:not(.open) { box-shadow: none; }
-
+/* 10. Small extras */
 #filterBar[hidden] + .ds-datanote { padding-top: 16px; }
 .ds-days b { transform-origin: bottom; animation: ds-grow .5s cubic-bezier(.2, .7, .2, 1) backwards; }
 @keyframes ds-grow { from { transform: scaleY(0); } }
-
-/* 11. Old screens on the new colours, until they are rebuilt: keep these readable */
-body.dark.ds .export-btn.primary,
-body.dark.ds .ai-chat-send-btn,
-body.dark.ds .agent-action-primary-btn,
-body.dark.ds .agent-action-primary-btn span,
-body.dark.ds .guide-tab-btn.active { color: var(--ds-on-accent); }
-.ds .executive-directive .engine-badge { color: #f0c060; background: #362c17; }

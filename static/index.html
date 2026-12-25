@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>DemandSense AI - Demand forecast and stock planning</title>
 <meta name="description" content="DemandSense AI shows expected demand, which products will run out and what to order. Demo with generated Indian FMCG sample data.">
-<link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=4.2.0">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=4.3.0">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,9 +17,9 @@
 <!-- Apache ECharts -->
 <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
 
-<!-- styles.css: old styles, still used by Stock, What-if, Order, Ask and the pop-ups. app.css: new styles. -->
-<link rel="stylesheet" href="/static/css/styles.css?v=4.2.0">
-<link rel="stylesheet" href="/static/css/app.css?v=4.2.0">
+<!-- styles.css: old styles, only the page reset is still used. app.css: every screen. -->
+<link rel="stylesheet" href="/static/css/styles.css?v=4.3.0">
+<link rel="stylesheet" href="/static/css/app.css?v=4.3.0">
 </head>
 <body class="ds">
 <script>
@@ -317,183 +317,82 @@ try { if (localStorage.getItem('ds-theme') === 'dark') document.body.classList.a
     </div>
   </section>
 
-  <!-- TAB 5: AI Prescriptive Control Room -->
-  <div class="tab-content" id="tab5">
-    <div class="section-header-row flex-between mb-16">
-      <div>
-        <div class="section-label">Module 05 — Prescriptive AI & Executive Logistics Trigger</div>
-        <div class="section-title">AI-Driven Decision Support</div>
-        <div class="section-subtitle">GenAI-powered operational insights for procurement, stock rebalancing, and financial risk mitigation.</div>
+  <!-- ORDER -->
+  <section id="tab5" data-view aria-labelledby="orTitle" hidden>
+    <div class="ds-ink ds-hero ds-hero--order">
+      <div class="ds-hero__text">
+        <h1 class="ds-h1" id="orTitle" tabindex="-1">Loading the order</h1>
+        <p class="ds-lead" id="orLead"></p>
+        <div class="ds-actions" id="orActions" hidden>
+          <a class="ds-btn ds-btn--main" id="exportCsv" href="#" download>Download the order (CSV)</a>
+          <a class="ds-btn ds-btn--quiet" id="exportPdf" href="#" download>Download the summary (PDF)</a>
+        </div>
+        <p class="ds-note ds-filenote" id="orFileNote" role="status"></p>
+        <ol class="ds-dates" id="orDates" aria-label="Important dates"></ol>
       </div>
-      <button class="tab-walkthrough-btn" data-guide="tab5" title="Learn how to use AI Prescriptive Insights">
-        <span class="guide-icon">💡</span>
-        <span>How to use this tab</span>
-      </button>
+      <div id="orSlip"></div>
     </div>
-
-    <!-- Recruiter-Facing AI Pipeline Architecture Card -->
-    <div class="card" style="margin-bottom:1.5rem">
-      <div class="card-header" style="margin-bottom:1rem">
-        <div class="card-title" style="color:var(--accent2)">⚡ AI SYSTEM ARCHITECTURE — END-TO-END PIPELINE</div>
-        <span class="badge healthy" id="modelProvenanceBadge">Auto-ML Verified</span>
-      </div>
-      <div class="grid-4" style="gap:.8rem">
-        <div class="kpi-card" style="padding:.9rem 1.1rem">
-          <div style="font-size:.7rem;font-family:var(--mono);color:var(--accent);font-weight:600">STEP 1: AUTO-ML</div>
-          <div style="font-size:.82rem;font-weight:700;color:var(--text);margin-top:.2rem">5 Models Evaluated</div>
-          <div style="font-size:.72rem;color:var(--text3);margin-top:.1rem">Ranked by backtest MAPE on series</div>
+    <div class="ds-panel ds-problem" id="orProblem" hidden></div>
+    <div id="orBody" hidden>
+      <div class="ds-duo ds-duo--order">
+        <div class="ds-panel">
+          <h2 class="ds-h2">How the quantity is worked out</h2>
+          <table class="ds-table ds-sum" id="orSum"></table>
+          <p class="ds-note" id="orSumNote"></p>
+          <button type="button" class="ds-btn" id="orChangeBtn">Change the assumptions</button>
         </div>
-        <div class="kpi-card" style="padding:.9rem 1.1rem">
-          <div style="font-size:.7rem;font-family:var(--mono);color:var(--amber);font-weight:600">STEP 2: OPERATIONS IMPACT</div>
-          <div style="font-size:.82rem;font-weight:700;color:var(--text);margin-top:.2rem">SS, ROP & DOS Engine</div>
-          <div style="font-size:.72rem;color:var(--text3);margin-top:.1rem">Translates forecast into Rupee risk</div>
-        </div>
-        <div class="kpi-card" style="padding:.9rem 1.1rem">
-          <div style="font-size:.7rem;font-family:var(--mono);color:var(--teal);font-weight:600">STEP 3: LLM REASONING</div>
-          <div style="font-size:.82rem;font-weight:700;color:var(--text);margin-top:.2rem">Prescriptive Directives</div>
-          <div style="font-size:.72rem;color:var(--text3);margin-top:.1rem">Gemini 3.6 Flash + Heuristic Fallback</div>
-        </div>
-        <div class="kpi-card" style="padding:.9rem 1.1rem">
-          <div style="font-size:.7rem;font-family:var(--mono);color:var(--green);font-weight:600">STEP 4: EXECUTION TRIGGER</div>
-          <div style="font-size:.82rem;font-weight:700;color:var(--text);margin-top:.2rem">PO & PDF Brief</div>
-          <div style="font-size:.72rem;color:var(--text3);margin-top:.1rem">Automated CSV & ReportLab 1-Page PDF</div>
+        <div class="ds-panel">
+          <div class="ds-panelhead">
+            <h2 class="ds-h2">Written summary</h2>
+            <span class="ds-engine" id="summaryEngineBadge" hidden></span>
+          </div>
+          <div id="orSummary" aria-live="polite"></div>
         </div>
       </div>
-    </div>
-
-    <!-- Alert Banner -->
-    <div class="alert-banner" id="alertBanner"></div>
-
-    <!-- 4 AI Action Cards -->
-    <div class="mb-16"><span id="summaryEngineBadge" class="engine-badge engine-rules" hidden></span></div>
-    <div class="ai-cards-grid" id="aiCardsGrid">
-      <div class="card ai-card" id="aiCard0"><div class="loading-spinner"></div></div>
-      <div class="card ai-card" id="aiCard1"><div class="loading-spinner"></div></div>
-      <div class="card ai-card" id="aiCard2"><div class="loading-spinner"></div></div>
-      <div class="card ai-card" id="aiCard3"><div class="loading-spinner"></div></div>
-    </div>
-
-    <!-- Export Section -->
-    <div class="card mt-16">
-      <div class="card-header">
-        <div>
-          <div class="card-title">Procurement Execution & Executive Brief Downloads</div>
-          <div class="card-subtitle">Automated purchase order generation and single-page executive decision summaries</div>
-        </div>
-      </div>
-
-      <!-- PO Preview Inset Box -->
-      <div class="po-preview" id="poPreview"></div>
-
-      <div class="grid-2 mt-16">
-        <a class="export-btn primary" id="exportCsv" href="#" download>📋 Download Purchase Order CSV</a>
-        <a class="export-btn secondary" id="exportPdf" href="#" download>📄 Download Executive PDF Brief</a>
-      </div>
-
-      <details style="margin-top:1.2rem">
-        <summary style="cursor:pointer;font-size:.82rem;color:var(--text2);font-family:var(--body)">View Raw Text Brief</summary>
-        <pre id="rawBrief" style="font-family:var(--mono);font-size:.76rem;color:var(--text2);white-space:pre-wrap;padding:1rem;background:var(--bg3);border-radius:var(--radius);margin-top:.6rem;max-height:220px;overflow-y:auto;border:1px solid var(--border)"></pre>
+      <details class="ds-more">
+        <summary>How this page is made</summary>
+        <dl class="ds-terms">
+          <dt>1. Forecast</dt><dd id="orMethod"></dd>
+          <dt>2. Stock maths</dt><dd>Safety stock, the reorder point and the order quantity are calculated from the forecast, your stock and the delivery time. No AI is used for this.</dd>
+          <dt>3. Written summary</dt><dd>Gemini 3.6 Flash turns the numbers into sentences. If it is not available, fixed rules write them. The label always says which one did.</dd>
+          <dt>4. Files</dt><dd>The CSV holds one order line. The PDF is a one-page summary with the same numbers.</dd>
+        </dl>
       </details>
     </div>
-  </div>
+  </section>
 
-  <!-- TAB 6: Agentic AI Command Center -->
-  <div class="tab-content" id="tab6">
-    <div class="agent-command-header">
-      <div class="section-label">Module 06 — Autonomous Agent Command Center</div>
-      <div class="section-title">Agentic Decision Center &amp; Cross-Functional Hub</div>
-      <div class="section-subtitle">Cross-functional supply chain intelligence, scenario planning, and autonomous execution.</div>
+  <!-- ASK -->
+  <section id="tab6" data-view aria-labelledby="askTitle" hidden>
+    <h1 class="ds-h1" id="askTitle" tabindex="-1">Ask about demand and stock</h1>
+    <p class="ds-lead">Every answer says whether Gemini or fixed rules wrote it.</p>
+    <div class="ds-cases ds-modes" id="askModes" role="group" aria-label="What to ask for">
+      <button type="button" class="ds-btn" data-mode="chat" aria-pressed="true"><span>Chat</span><small>Type a question</small></button>
+      <button type="button" class="ds-btn" data-mode="review" aria-pressed="false"><span>Product review</span><small>Three short views</small></button>
+      <button type="button" class="ds-btn" data-mode="cases" aria-pressed="false"><span>Compare cases</span><small>Four side by side</small></button>
+      <button type="button" class="ds-btn" data-mode="all" aria-pressed="false"><span>All products</span><small>What needs attention</small></button>
+    </div>
+    <div class="ds-pick" id="askPick">
+      <div class="ds-pick__in"><label for="askSku">Product</label><select class="ds-input" id="askSku"></select></div>
+      <p class="ds-note" id="askBasis"></p>
     </div>
 
-    <!-- Agent Command Toolbar: Sub-Nav on Left, Product Selector on Right -->
-    <div class="agent-command-toolbar mb-16">
-      <div class="agent-subnav-capsule" id="agentSubNav">
-        <button class="agent-subnav-btn active" data-subtab="warroom">
-          <span class="subnav-icon">🏛️</span>
-          <span>Cross-Functional Decision Hub</span>
-        </button>
-        <button class="agent-subnav-btn" data-subtab="scenarios">
-          <span class="subnav-icon">🔮</span>
-          <span>Scenario Copilot</span>
-        </button>
-        <button class="agent-subnav-btn" data-subtab="brief">
-          <span class="subnav-icon">📋</span>
-          <span>Executive Brief</span>
-        </button>
-        <button class="agent-subnav-btn" data-subtab="chat">
-          <span class="subnav-icon">💬</span>
-          <span>Autonomous Chat</span>
-        </button>
+    <div class="ds-chat" id="askChat">
+      <div class="ds-chat__main">
+        <div class="ds-chat__log" id="askLog" role="log" aria-label="Conversation"></div>
+        <form class="ds-compose" id="askForm">
+          <label class="ds-sr" for="askInput">Your question</label>
+          <input class="ds-input" type="text" id="askInput" placeholder="Ask about a product" autocomplete="off" enterkeyhint="send" maxlength="500">
+          <button type="submit" class="ds-btn ds-btn--main" id="askSend">Ask</button>
+        </form>
       </div>
-
-      <!-- Agent Product Selector -->
-      <div class="agent-sku-selector-wrap">
-        <label for="agentSkuSelect" class="agent-sku-label">Target Product:</label>
-        <select class="custom-select agent-sku-select" id="agentSkuSelect">
-          <!-- Populated dynamically with 20 FMCG SKUs -->
-        </select>
-      </div>
+      <aside class="ds-chat__side" aria-labelledby="askTryTitle">
+        <h2 class="ds-h2" id="askTryTitle">Try one of these</h2>
+        <div class="ds-try" id="askTry"></div>
+        <button type="button" class="ds-link" id="askClear" hidden>Clear the chat</button>
+      </aside>
     </div>
-
-    <!-- Sub-Tab 1: Multi-Agent War Room View -->
-    <div class="agent-view-panel active" id="agentViewWarroom">
-      <div class="agent-view-header flex-between mb-12">
-        <div class="agent-view-title" id="warroomTargetTitle">Cross-Functional Specialist Collaboration</div>
-        <button class="agent-action-primary-btn" id="agentRunWarroomBtn">
-          <span>🚀 Run Decision Review</span>
-        </button>
-      </div>
-      <div class="agent-card-workspace" id="agentWarroomContainer">
-        <!-- Rendered dynamically -->
-      </div>
-    </div>
-
-    <!-- Sub-Tab 2: Scenario Stress-Testing View -->
-    <div class="agent-view-panel" id="agentViewScenarios" style="display:none;">
-      <div class="agent-view-header flex-between mb-12">
-        <div class="agent-view-title" id="scenariosTargetTitle">Scenario Stress-Testing Copilot (4 Strategies)</div>
-        <button class="agent-action-primary-btn" id="agentRunScenariosBtn">
-          <span>🔮 Re-simulate Scenarios</span>
-        </button>
-      </div>
-      <div class="agent-card-workspace" id="agentScenariosContainer">
-        <!-- Rendered dynamically -->
-      </div>
-    </div>
-
-    <!-- Sub-Tab 3: Executive 20-SKU Portfolio Brief View -->
-    <div class="agent-view-panel" id="agentViewBrief" style="display:none;">
-      <div class="agent-view-header flex-between mb-12">
-        <div class="agent-view-title">Executive 20-SKU Portfolio Intelligence Brief</div>
-        <button class="agent-action-primary-btn" id="agentRunBriefBtn">
-          <span>📋 Refresh Portfolio Scan</span>
-        </button>
-      </div>
-      <div class="agent-card-workspace" id="agentBriefContainer">
-        <!-- Rendered dynamically -->
-      </div>
-    </div>
-
-    <!-- Sub-Tab 4: Interactive Autonomous Chat Stream View -->
-    <div class="agent-view-panel" id="agentViewChat" style="display:none;">
-      <div class="agent-tab-container">
-        <div class="ai-chat-chips" id="tab6Chips" style="background:transparent; border:none; padding:0 0 1rem 0;">
-          <!-- Syncs with drawer chips -->
-        </div>
-        
-        <div class="agent-tab-messages-wrap" style="flex:1; overflow-y:auto; min-height:400px; padding-bottom: 2rem;">
-          <div class="ai-chat-messages" id="tab6Messages" style="padding: 0;">
-            <!-- Cloned messages go here -->
-          </div>
-        </div>
-
-        <div class="ai-chat-input-bar" style="border-radius:12px; margin-top:1rem; border:1px solid var(--border);">
-          <input type="text" id="tab6Input" placeholder="Ask anything about forecasts, inventory, risks..." autocomplete="off" />
-          <button class="ai-chat-send-btn" id="tab6Send" aria-label="Send Query">➔</button>
-        </div>
-      </div>
-    </div>
-  </div>
+    <div id="askResult" aria-live="polite" hidden></div>
+  </section>
 
 </main>
 
@@ -510,88 +409,15 @@ try { if (localStorage.getItem('ds-theme') === 'dark') document.body.classList.a
   </aside>
 </div>
 
-<!-- ═══ Interactive Tab Walkthrough Guide Modal ═══ -->
-<div class="guide-modal-overlay" id="guideModalOverlay">
-  <div class="guide-modal-container" id="guideModal">
-    <!-- Header -->
-    <div class="guide-modal-header">
-      <div class="guide-header-left">
-        <div class="guide-header-badge" id="guideTabBadge">Tab 1 of 5</div>
-        <h2 class="guide-modal-title" id="guideTitle">📈 Demand Intelligence & Decomposition</h2>
-        <p class="guide-modal-sub" id="guideSub">Learn how to analyze 30-day forecast curves, seasonal cycles, and Indian festival uplift multipliers.</p>
-      </div>
-      <button class="guide-modal-close" id="guideClose" aria-label="Close Guide">✕</button>
-    </div>
-
-    <!-- Tab Quick Switcher inside Guide -->
-    <div class="guide-tab-switcher" id="guideTabSwitcher">
-      <button class="guide-tab-btn active" data-tab="overview">Overview</button>
-      <button class="guide-tab-btn" data-tab="tab1">Forecast</button>
-      <button class="guide-tab-btn" data-tab="tab3">Stock</button>
-      <button class="guide-tab-btn" data-tab="tab4">What-if</button>
-      <button class="guide-tab-btn" data-tab="tab5">Order</button>
-    </div>
-
-    <!-- Dynamic Body -->
-    <div class="guide-modal-body" id="guideBody"></div>
-
-    <!-- Footer -->
-    <div class="guide-modal-footer">
-      <div class="guide-dots-row">
-        <div class="guide-dots" id="guideDots"></div>
-      </div>
-      <div class="guide-buttons-row">
-        <button class="guide-nav-btn prev" id="guidePrevBtn">← Prev</button>
-        <button class="guide-action-btn" id="guideGotItBtn">Got It! 🚀</button>
-        <button class="guide-nav-btn next" id="guideNextBtn">Next →</button>
-      </div>
-    </div>
-  </div>
-</div>
-
 <div class="ds-toast" id="toastMsg" role="status" hidden></div>
 
-<!-- ═══ Agentic AI — Chat Backdrop Overlay ═══ -->
-<div class="ai-chat-overlay" id="aiChatOverlay"></div>
-
-<!-- ═══ Agentic AI — Autonomous Assistant Drawer ═══ -->
-<aside class="ai-chat-panel" id="aiChatPanel" inert role="dialog" aria-label="Supply Chain AI Assistant">
-  <div class="ai-chat-header">
-    <div class="ai-chat-header-title">
-      <span class="title-icon">🤖</span>
-      <div>
-        <h3>DemandSense Agent</h3>
-        <span class="online-pill"><span class="online-dot"></span>Autonomous ReAct</span>
-      </div>
-    </div>
-    <div class="ai-chat-header-actions">
-      <button class="ai-chat-hdr-btn" id="aiChatExpand" title="Toggle Wide Screen View" aria-label="Toggle wide view">⛶</button>
-      <button class="ai-chat-hdr-btn" id="aiChatReset" title="Reset Agent Memory" aria-label="Reset memory">🔄</button>
-      <button class="ai-chat-hdr-btn" id="aiChatClose" title="Close Drawer" aria-label="Close">✕</button>
-    </div>
-  </div>
-
-  <div class="ai-chat-messages" id="aiChatMessages">
-    <!-- Rendered dynamically -->
-  </div>
-
-  <div class="ai-chat-chips" id="aiChatChips">
-    <!-- Starter suggestion chips -->
-  </div>
-
-  <div class="ai-chat-input-bar">
-    <input type="text" id="aiChatInput" placeholder="Ask anything about forecasts, inventory, risks..." autocomplete="off" />
-    <button class="ai-chat-send-btn" id="aiChatSend" aria-label="Send Query">➔</button>
-  </div>
-</aside>
-
 <!-- Scripts, in the order they need each other -->
-<script src="/static/js/chartTheme.js?v=4.2.0"></script>
-<script src="/static/js/detailDrawer.js?v=4.2.0"></script>
-<script src="/static/js/walkthroughGuide.js?v=4.2.0"></script>
-<script src="/static/js/charts.js?v=4.2.0"></script>
-<script src="/static/js/agentChat.js?v=4.2.0"></script>
-<script src="/static/js/overview.js?v=4.2.0"></script>
-<script src="/static/js/app.js?v=4.2.0"></script>
+<script src="/static/js/chartTheme.js?v=4.3.0"></script>
+<script src="/static/js/detailDrawer.js?v=4.3.0"></script>
+<script src="/static/js/walkthroughGuide.js?v=4.3.0"></script>
+<script src="/static/js/charts.js?v=4.3.0"></script>
+<script src="/static/js/agentChat.js?v=4.3.0"></script>
+<script src="/static/js/overview.js?v=4.3.0"></script>
+<script src="/static/js/app.js?v=4.3.0"></script>
 </body>
 </html>

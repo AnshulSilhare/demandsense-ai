@@ -1,8 +1,8 @@
 /**
  * DemandSense AI: app controller
  * ==============================
- * State, API calls, menu, filters, the Forecast screen, and the older Stock, What-if and Order screens.
- * The Overview screen is in overview.js.
+ * State, API calls, menu, filters, and the Forecast, Stock, What-if and Order screens.
+ * The Overview screen is in overview.js and the Ask screen is in agentChat.js.
  */
 
 (() => {
@@ -51,6 +51,10 @@
     // "2026-01-08" -> "8 Jan"
     day: iso => iso ? `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}` : '',
     fullDay: iso => `${fmt.day(iso)} ${iso.slice(0, 4)}`,
+    // Text from the server: no emoji, and numbers grouped the Indian way like the rest of the app. The values stay the same.
+    words: s => String(s ?? '').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]\s?/gu, '')
+      .replace(/(₹?)(\d{1,3}(?:,\d{3})+|\d{4,})(\.\d+)?/g, (m, r, n, dec) => r || n.includes(',')
+        ? r + Number(n.replace(/,/g, '') + (dec || '')).toLocaleString('en-IN', { maximumFractionDigits: r ? 0 : 2 }) : m),
     esc: s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`),
   };
 
@@ -88,7 +92,12 @@
       } catch (err) {
         if (last) throw err;
       }
-      if (res?.ok) { serverAwake = true; return res.json(); }
+      if (res?.ok) {
+        serverAwake = true;
+        if (options.as !== 'file') return res.json();
+        const name = /filename="?([^";]+)/.exec(res.headers.get('Content-Disposition') || '')?.[1];
+        return { blob: await res.blob(), name: name || 'demandsense' };
+      }
       if (res && (res.status < 500 || last)) {
         const err = new Error(`${path.split('?')[0]} answered ${res.status}`);
         err.status = res.status;
@@ -139,6 +148,7 @@
     setupForecastScreen();
     setupStockScreen();
     setupWhatIf();
+    setupOrderScreen();
     syncControls();
 
     try {
@@ -186,12 +196,10 @@
       const focusWasInside = el(state.activeTab)?.contains(document.activeElement);
       state.activeTab = view;
       $$('[data-view]').forEach(v => { v.hidden = v.id !== view; });
-      $$('.tab-content').forEach(v => v.classList.toggle('active', v.id === view));
       $$('#mainNav a').forEach(a => {
         if (a.dataset.tab === view) a.setAttribute('aria-current', 'page');
         else a.removeAttribute('aria-current');
       });
-      document.body.classList.toggle('agent-mode-active', view === 'tab6');
       document.title = view === 'overview' ? 'DemandSense AI - Demand forecast and stock planning' : `${VIEWS[view]} - DemandSense AI`;
       syncControls();
       refresh();
@@ -232,7 +240,7 @@
   function refresh() {
     if (!state.config) return;
     if (state.activeTab === 'overview') window.Overview.load();
-    else if (state.activeTab === 'tab6') window.initAgentTab?.();
+    else if (state.activeTab === 'tab6') window.Ask.load();
     else loadForecast();
   }
 
@@ -472,7 +480,7 @@
     }
 
     if (state.loadedKey === key) return drawActive();
-    if (SCREENS[state.activeTab]) showScreenLoading();
+    showScreenLoading();
 
     const still = () => key === `${settingsKey()}|${state.sku}`;
     try {
@@ -486,8 +494,7 @@
       if (!still()) return;
       console.warn('Forecast failed:', e);
       state.loadedKey = null;
-      if (SCREENS[state.activeTab]) showScreenProblem();
-      else toast('The server gave no forecast for this product. Please try again.', true);
+      showScreenProblem();
     }
   }
 
@@ -496,7 +503,7 @@
     if (tab === 'tab1') renderForecast();
     if (tab === 'tab3') renderStock();
     if (tab === 'tab4') renderWhatIf();
-    if (tab === 'tab5') renderTab5();
+    if (tab === 'tab5') renderOrder();
   }
 
   // ═══ FORECAST SCREEN ═══
@@ -512,8 +519,8 @@
     return state.forecastData?.sku_info?.name || products().find(p => p.sku_id === state.sku)?.name || state.sku;
   }
 
-  // Forecast, Stock and What-if share the same loading and error messages
-  const SCREENS = { tab1: ['fc', 'the forecast'], tab3: ['st', 'stock'], tab4: ['wi', 'the what-if'] };
+  // Forecast, Stock, What-if and Order share the same loading and error messages
+  const SCREENS = { tab1: ['fc', 'the forecast'], tab3: ['st', 'stock'], tab4: ['wi', 'the what-if'], tab5: ['or', 'the order'] };
 
   function showScreenLoading() {
     const [id, what] = SCREENS[state.activeTab];
@@ -523,6 +530,7 @@
     el(`${id}Problem`).hidden = true;
     el(`${id}Body`).hidden = true;
     if (id === 'st') clearStockHero();
+    if (id === 'or') clearOrderHero();
   }
 
   function showScreenProblem() {
@@ -531,6 +539,7 @@
     el(`${id}Lead`).textContent = '';
     el(`${id}Body`).hidden = true;
     if (id === 'st') clearStockHero();
+    if (id === 'or') clearOrderHero();
     const box = el(`${id}Problem`);
     box.hidden = false;
     box.innerHTML = `<h2 class="ds-h2">No answer for this product</h2>
@@ -1173,145 +1182,197 @@
     });
   }
 
-  // ═══ TAB 5: AI PRESCRIPTIVE CONTROL ROOM ═══
+  // ═══ ORDER SCREEN ═══
+  function clearOrderHero() {
+    el('orActions').hidden = true;
+    el('orSlip').innerHTML = '';
+    el('orDates').innerHTML = '';
+    el('orFileNote').textContent = '';
+  }
+
+
+  // An order needs the exact amount, not a rounded one
+  const exact = n => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
+
+  function renderOrder() {
+    const d = state.forecastData;
+    const i = d.impact_data;
+    const days = i.inventory_trajectory;
+    const name = unbroken(productName());
+    const place = state.region === 'ALL' ? '' : ` in ${regionName()}`;
+    const plan = decide(i);
+    const by = orderDate(i);
+    const qty = i.recommended_po_qty_units;
+
+    el('orProblem').hidden = true;
+    el('orBody').hidden = false;
+    el('orTitle').textContent = joinDates(qty > 0
+      ? `Order ${fmt.num(qty)} units of ${name}${place} ${!by || by === days[0].date ? 'now' : `by ${fmt.day(by)}`}`
+      : `No order needed${by ? ' yet' : ''} for ${name}${place}`);
+    el('orLead').textContent = joinDates(plan.why);
+
+    el('orActions').hidden = false;
+    el('exportCsv').hidden = !(qty > 0);
+    el('exportPdf').className = `ds-btn ds-btn--${qty > 0 ? 'quiet' : 'main'}`;
+    el('exportCsv').href = `/api/export/po-csv?${_qs()}`;
+    el('exportPdf').href = `/api/export/brief-pdf?${_qs()}`;
+    el('orFileNote').textContent = qty > 0 ? '' : 'There is nothing to order, so there is no order file.';
+
+    renderSlip(i, by, qty);
+    renderDates(i, by, qty, plan.out);
+    renderSum(i, qty);
+
+    const best = d.forecast_res;
+    el('orMethod').textContent = `Five methods were tested on past sales. ${methodName(best.winning_model_name)} had the lowest average error, ${best.winning_metrics.mape.toFixed(2)}%.`;
+
+    if (d.llm_report?.engine) renderSummary(d);
+    else loadSummary(d);
+  }
+
+  // The order as a document. It holds the same fields as the CSV.
+  function renderSlip(i, by, qty) {
+    if (!(qty > 0)) {
+      el('orSlip').innerHTML = `<dl class="ds-slip">
+        <div><dt>Units in stock</dt><dd>${fmt.num(i.current_stock_units)}</dd></div>
+        <div><dt>Days of stock left</dt><dd>${i.days_of_supply}</dd></div>
+        <div><dt>Reorder point</dt><dd>${fmt.num(i.reorder_point_units)}</dd></div>
+        <div class="ds-slip__total"><dt>${by ? 'Check again on' : 'Suggested order'}</dt><dd>${by ? fmt.day(by) : 'None'}</dd></div>
+      </dl>`;
+      return;
+    }
+    const cost = i.unit_price_inr * 0.7;
+    el('orSlip').innerHTML = `<div class="ds-slip">
+      <div class="ds-slip__head"><h2>Purchase order</h2><span class="ds-tag ds-tag--wait">Draft</span></div>
+      <p class="ds-note">PO-2026-${fmt.esc(state.sku)}-01</p>
+      <dl>
+        <div><dt>Product</dt><dd>${fmt.esc(unbroken(productName()))}</dd></div>
+        <div><dt>For</dt><dd>${fmt.esc(regionName())}</dd></div>
+        <div><dt>Order by</dt><dd>${fmt.day(by)}</dd></div>
+        <div><dt>Delivery time</dt><dd>${plural(i.lead_time_days, 'day', 'days')}</dd></div>
+        <div><dt>Units</dt><dd>${fmt.num(qty)}</dd></div>
+        <div><dt>Selling price</dt><dd>${exact(i.unit_price_inr)}</dd></div>
+        <div class="ds-slip__total"><dt>Order value</dt><dd>${exact(i.recommended_po_value_inr)}</dd></div>
+      </dl>
+      <p class="ds-note">Valued at the selling price. The CSV also lists an assumed cost of ${exact(cost)} a unit, which its total does not use.</p>
+    </div>`;
+  }
+
+  function renderDates(i, by, qty, out) {
+    const days = i.inventory_trajectory;
+    const list = new Map();
+    const add = (date, text, tone = '') => {
+      const was = list.get(date);
+      list.set(date, { text: was ? [...was.text, text] : [text], tone: tone || was?.tone || '' });
+    };
+    if (qty > 0 && by) {
+      add(by, 'Place the order', 'do');
+      if (out) add(out, i.current_stock_units <= 0 ? 'Already out of stock' : 'Stock runs out', 'risk');
+      add(addDays(by, i.lead_time_days), 'The delivery arrives');
+    } else if (by) {
+      add(by, 'Stock falls to the reorder point. Check again.', 'do');
+    }
+    el('orDates').hidden = !list.size;
+    if (!list.size) return;
+    const last = days[days.length - 1].date;
+    if (![...list.keys()].some(x => x >= last)) add(last, 'The 30-day forecast ends');
+    el('orDates').innerHTML = [...list].sort((a, b) => a[0] < b[0] ? -1 : 1)
+      .map(([date, x]) => `<li class="${x.tone ? `is-${x.tone}` : ''}"><strong>${fmt.day(date)}</strong>${x.text.map(t => `<span>${t}</span>`).join('')}</li>`).join('');
+  }
+
+  function renderSum(i, qty) {
+    const month = i.total_30d_forecast_units;
+    const spare = i.current_stock_units - month - i.safety_stock_units;
+    const row = (sign, label, n, what = '', cls = '') => `<tr class="${cls}"><td class="ds-sum__sign">${sign}</td><th scope="row">${label}${what ? `<span class="ds-note">${what}</span>` : ''}</th><td class="ds-num">${fmt.num(n)}</td></tr>`;
+    el('orSum').innerHTML = `<tbody>
+      ${row('', 'Expected sales in 30 days', month, 'From the forecast')}
+      ${row('+', 'Safety stock', i.safety_stock_units, 'Extra units for busy days or late deliveries')}
+      ${row('\u2212', 'Units in stock now', i.current_stock_units, 'Assumed, because the data has no stock counts')}
+      ${row('=', 'Suggested order', qty, '', 'ds-sum__end')}</tbody>`;
+    el('orSumNote').textContent = qty > 0 ? '' : `You already have ${fmt.num(spare)} units more than you need for 30 days, so the order is zero.`;
+  }
+
+  // The first page load skips the written summary, so it is asked for when this screen opens
   async function loadSummary(d) {
+    el('summaryEngineBadge').hidden = true;
+    el('orSummary').innerHTML = '<p class="ds-note ds-summary__wait">Writing the summary. This can take a few seconds. The order above is ready to use.</p>';
     if (d.summaryLoading) return;
     d.summaryLoading = true;
-    for (let i = 0; i < 4; i++) el(`aiCard${i}`).innerHTML = '<div class="loading-spinner"></div>';
-    if (el('summaryEngineBadge')) el('summaryEngineBadge').hidden = true;
     try {
       const fresh = await API.get(`/api/forecast?${_qs(true)}`);
       d.llm_report = fresh.llm_report;
     } catch (e) {
-      console.warn('Summary fetch failed:', e);
+      console.warn('Summary failed:', e);
     }
     d.summaryLoading = false;
-    d.summaryFailed = !d.llm_report?.engine; // then show the saved rule-based text
-    // Skip if the user changed product or settings while waiting
-    if (state.forecastData === d) renderTab5();
+    // Skip if the visitor changed the product or settings while waiting
+    if (state.forecastData === d) renderSummary(d);
   }
 
-  function renderTab5() {
-    const d = state.forecastData;
-    if (!d) return;
+  function setEngine(node, engine) {
+    const gemini = engine === 'gemini';
+    node.hidden = false;
+    node.className = `ds-engine${gemini ? ' ds-engine--gemini' : ''}`;
+    node.textContent = gemini ? 'Gemini' : 'Rule-based answer';
+  }
 
-    const impact = d.impact_data || {};
-    // The first page load skips the summary, so ask for it when this tab opens.
-    const summaryPending = !d.llm_report?.engine && !d.summaryFailed;
-    if (summaryPending) loadSummary(d);
-
-    const llm = d.llm_report || {};
-    const statusStr = impact.po_trigger_status || 'STABLE';
-    const priority = llm.priority_level || 'INFO';
-
-    // Alert banner
-    let cls, icon, title, sub;
-    const skuName = d.sku_info?.name || state.sku;
-    if (statusStr.includes('CRITICAL') || priority === 'CRITICAL') {
-      cls = 'critical'; icon = '🚨'; title = 'CRITICAL STOCKOUT RISK DETECTED';
-      sub = `Immediate procurement action required for ${skuName} — stock below safety threshold.`;
-    } else if (statusStr.includes('WARNING') || priority === 'WARNING') {
-      cls = 'warning'; icon = '⚠️'; title = 'REORDER POINT BREACH IMMINENT';
-      sub = `Stock approaching reorder point for ${skuName} — review procurement pipeline.`;
-    } else {
-      cls = 'healthy'; icon = '✅'; title = 'HEALTHY — INVENTORY BALANCED';
-      sub = `Stock levels healthy for ${skuName} — no immediate action needed.`;
+  function renderSummary(d) {
+    const r = d.llm_report || {};
+    const box = el('orSummary');
+    if (!r.engine) {
+      el('summaryEngineBadge').hidden = true;
+      box.innerHTML = '<p>The written summary did not load. The order above does not depend on it.</p><button type="button" class="ds-btn" data-retry>Try again</button>';
+      box.querySelector('[data-retry]').addEventListener('click', () => loadSummary(d));
+      return;
     }
-
-    el('alertBanner').className = `alert-banner ${cls}`;
-    el('alertBanner').innerHTML = `
-      <span class="alert-icon">${icon}</span>
-      <div>
-        <div class="alert-title" style="color:var(--${cls === 'critical' ? 'red' : cls === 'warning' ? 'amber' : 'green'})">${title}</div>
-        <div class="alert-sub">${sub}</div>
-      </div>
-    `;
-
-    // Update Model Provenance Badge
-    const wm = d.forecast_res?.winning_model_name || 'Auto-ML Winner';
-    const wmape = d.forecast_res?.winning_metrics?.mape != null ? d.forecast_res.winning_metrics.mape.toFixed(2) : '—';
-    if (el('modelProvenanceBadge')) {
-      el('modelProvenanceBadge').innerHTML = `🏆 Model Provenance: <strong>${wm}</strong> (Backtest MAPE: ${wmape}%)`;
-    }
-
-    // Who wrote the four cards below
-    if (el('summaryEngineBadge') && !summaryPending) {
-      const byGemini = llm.engine === 'gemini';
-      el('summaryEngineBadge').hidden = !llm.executive_summary;
-      el('summaryEngineBadge').className = `engine-badge ${byGemini ? 'engine-gemini' : 'engine-rules'}`;
-      el('summaryEngineBadge').textContent = byGemini ? 'Gemini' : 'Rule-based answer';
-    }
-
-    // AI Action Cards
-    const cards = [
-      { chip: 'AI', chipColor: 'indigo', label: 'Executive Summary', text: llm.executive_summary, icon: '📊' },
-      { chip: 'PO', chipColor: 'gold', label: 'Procurement Directive', text: llm.recommended_action || llm.procurement_directive, icon: '📦' },
-      { chip: '₹', chipColor: 'red', label: 'Financial Risk & Rupee Impact', text: llm.financial_risk_narrative || llm.financial_risk, icon: '💰' },
-      { chip: 'ML', chipColor: 'teal', label: 'AI Model Selection Rationale', text: llm.model_rationale, icon: '🧠' },
-    ];
-
-    if (!summaryPending) cards.forEach((card, i) => {
-      const bullets = textToBullets(card.text || 'No data available.', card.icon);
-      el(`aiCard${i}`).innerHTML = `
-        <div class="kpi-icon-chip ${card.chipColor}">${card.chip}</div>
-        <div class="kpi-label" style="text-transform:none;letter-spacing:0">${card.label}</div>
-        <ul class="ai-bullets">${bullets}</ul>
-      `;
+    setEngine(el('summaryEngineBadge'), r.engine);
+    const parts = [
+      ['Situation', r.executive_summary], ['What to do', r.recommended_action],
+      ['Money', r.financial_risk_narrative], ['Why this forecast method', r.model_rationale],
+    ].filter(x => x[1]);
+    // The rules can call a product urgent although the daily numbers show no day without stock
+    const louder = r.priority_level === 'CRITICAL' && !outDay(d.impact_data);
+    box.innerHTML = `
+      ${louder ? '<p class="ds-hint">This text sounds more urgent than the plan above. It counts any shortfall below the reorder point at the end of the 30 days as sales at risk, even though stock does not run out.</p>' : ''}
+      <dl class="ds-summary">${parts.map(([t, x]) => `<div><dt>${t}</dt><dd>${fmt.esc(fmt.words(x))}</dd></div>`).join('')}</dl>
+      <button type="button" class="ds-btn" data-copy>Copy the text</button>`;
+    box.querySelector('[data-copy]').addEventListener('click', async () => {
+      const text = [`${productName()} (${state.sku}), ${regionName()}`, `Written by: ${r.engine === 'gemini' ? 'Gemini' : 'Rule-based answer'}`,
+        ...parts.map(([t, x]) => `${t}\n${fmt.words(x)}`)].join('\n\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        toast('The summary is copied.');
+      } catch (e) {
+        toast('Your browser did not allow copying. Select the text instead.', true);
+      }
     });
-
-    // PO Preview
-    const rec = impact.recommended_po_qty_units || 0;
-    const poVal = impact.recommended_po_value_inr || rec * (d.sku_info?.base_price || 100) * 0.7;
-    const poPriority = statusStr.includes('CRITICAL') ? 'URGENT' : (statusStr.includes('WARNING') ? 'HIGH' : 'NORMAL');
-    const prioColor = poPriority === 'URGENT' ? 'var(--red)' : poPriority === 'HIGH' ? 'var(--amber)' : 'var(--green)';
-
-    el('poPreview').innerHTML = `
-      <div style="font-weight:700;font-size:0.85rem;color:var(--accent);margin-bottom:10px">📋 PURCHASE ORDER PREVIEW</div>
-      <div class="po-row"><span class="po-label">PO ID</span><span class="po-val">PO-2026-${state.sku}-01</span></div>
-      <div class="po-row"><span class="po-label">SKU</span><span class="po-val">${skuName} (${state.sku})</span></div>
-      <div class="po-row"><span class="po-label">Order Qty</span><span class="po-val">${rec.toLocaleString()} units</span></div>
-      <div class="po-row"><span class="po-label">Unit Cost</span><span class="po-val">₹${((d.sku_info?.base_price || 100) * 0.7).toLocaleString()}</span></div>
-      <div class="po-row"><span class="po-label">Total Value</span><span class="po-val">₹${poVal.toLocaleString()}</span></div>
-      <div class="po-row"><span class="po-label">Lead Time</span><span class="po-val">${state.leadTime} days</span></div>
-      <div class="po-row"><span class="po-label">Priority</span><span class="po-val" style="color:${prioColor};font-weight:700">${poPriority}</span></div>
-    `;
-
-    // Export links
-    el('exportCsv').href = `/api/export/po-csv?${_qs()}`;
-    el('exportPdf').href = `/api/export/brief-pdf?${_qs()}`;
-
-    // Raw brief
-    el('rawBrief').textContent = `DEMANDSENSE AI — EXECUTIVE PROCUREMENT BRIEF
-Generated for SKU: ${skuName} (${state.sku})
-Region: ${state.region === 'ALL' ? 'National Aggregation' : state.region}
-Written by: ${llm.engine === 'gemini' ? 'Gemini' : 'Rule-based answer'}
-
-EXECUTIVE SUMMARY:
-${llm.executive_summary || 'N/A'}
-
-RECOMMENDED PROCUREMENT DIRECTIVE:
-${llm.recommended_action || llm.procurement_directive || 'N/A'}
-
-FINANCIAL RISK & RUPEE IMPACT:
-${llm.financial_risk_narrative || llm.financial_risk || 'N/A'}
-
-AI MODEL SELECTION RATIONALE:
-${llm.model_rationale || 'N/A'}`;
   }
 
-  function textToBullets(text, defaultIcon) {
-    if (!text || text === 'N/A') return `<li><span style="color:var(--text3);font-style:italic">No data available.</span></li>`;
-    const sentences = text.replace(/\. /g, '.\n').split('\n').filter(s => s.trim()).slice(0, 5);
-    return sentences.map(s => {
-      let icon = defaultIcon;
-      const lower = s.toLowerCase();
-      if (/recommend|order|procure|action|should|must/.test(lower)) icon = '✅';
-      else if (/risk|warn|critical|stockout|loss|danger/.test(lower)) icon = '⚠️';
-      else if (/₹|revenue|cost|margin|profit|lakh|crore/.test(lower)) icon = '💰';
-      return `<li><span style="flex-shrink:0">${icon}</span><span>${s.trim().replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span></li>`;
-    }).join('');
+  // Fetches the file first, so a sleeping server gives a message and not a broken download
+  async function saveFile(link) {
+    if (link.getAttribute('aria-disabled') === 'true') return;
+    const note = el('orFileNote');
+    const what = link.id === 'exportCsv' ? 'the order' : 'the summary';
+    link.setAttribute('aria-disabled', 'true');
+    note.textContent = `Preparing ${what}`;
+    try {
+      const { blob, name } = await request(link.href, { as: 'file' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      note.textContent = `Saved ${name}`;
+    } catch (e) {
+      console.warn('Download failed:', e);
+      note.textContent = `The server did not send ${what}. Wait a moment, then try again.`;
+    }
+    link.removeAttribute('aria-disabled');
   }
 
+  function setupOrderScreen() {
+    el('orChangeBtn').addEventListener('click', () => { window.scrollTo(0, 0); toggleSettings(true); });
+    ['exportCsv', 'exportPdf'].forEach(id => el(id).addEventListener('click', e => { e.preventDefault(); saveFile(e.currentTarget); }));
+  }
 
   // ═══ REDRAW AFTER A THEME CHANGE ═══
   function reRenderAllCharts() {
@@ -1322,7 +1383,7 @@ ${llm.model_rationale || 'N/A'}`;
 
   // ═══ SHARED WITH THE OTHER SCRIPTS ═══
   window.DemandSenseApp = {
-    state, fmt, switchTab, products, getForecast, settingsKey, orderDate, openProduct, suggestProduct,
+    state, fmt, api: API, switchTab, products, setEngine, getForecast, settingsKey, orderDate, openProduct, suggestProduct,
     retryLoad: () => { state.loadedKey = null; refresh(); },
   };
 
