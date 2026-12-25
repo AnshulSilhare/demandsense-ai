@@ -115,10 +115,10 @@ def test_rule_based_when_gemini_is_not_used(client, use, caplog, case):
     use(key, model)
     with caplog.at_level(logging.ERROR):
         c, w, s = chat(client), warroom(client), summary(client, 5000 + list(FAILURES).index(case))
-    assert c["engine"] == "rule_based" and "Inventory & Procurement Analysis" in c["answer"]
+    assert c["engine"] == "rule_based" and "Order " in c["card"]["title"]
     assert w["engine"] == w["synthesis_engine"] == "rule_based"
     assert {r["engine"] for r in w["specialist_reports"]} == {"rule_based"}
-    assert "Authorize immediate PO" in w["synthesis"]
+    assert "**Order**: " in w["synthesis"]
     assert s["engine"] == "rule_based"
     if reason:
         # chat, 3 specialists and the summary writer each log why, without the key

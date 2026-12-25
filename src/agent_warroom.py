@@ -1,13 +1,8 @@
 """
-DemandSense AI — Cross-Functional Decision Hub
-=============================================
-Implements Option C: Specialized agents that collaborate like a cross-functional operations team.
-
-Architecture:
-  1. Demand Planner Agent   — Forecasts, trends, seasonality analysis
-  2. Inventory Controller   — Stock levels, safety stock, reorder decisions
-  3. Risk Analyst           — Financial quantification, scenario comparison
-  4. Executive Synthesizer  — Combines all specialist outputs into unified directive
+DemandSense AI: product review on the Ask screen
+================================================
+Three short views of one product (demand, stock, money) and one summary. Gemini writes the
+text if it is available, otherwise fixed rules do. The numbers always come from the tools.
 
 Author: Anshul Silhare
 """
@@ -30,9 +25,10 @@ SYNTHESIS_PROMPT = """You are the Executive Synthesizer in a cross-functional su
 Combine the three specialist reports into one plan. Use only numbers found in the reports or metrics.
 Where a report and the calculated metrics disagree, use the calculated metrics.
 Reply with exactly three numbered lines and nothing else:
-1. **Procurement**: ...
-2. **Production Scheduling**: ...
-3. **Risk Mitigation**: ..."""
+1. **Order**: ...
+2. **Stock**: ...
+3. **Money**: ...
+Simple English, one sentence each. Never call sales value profit or margin."""
 
 SPECIALISTS = {
     "demand_planner": {
@@ -73,7 +69,7 @@ class MultiAgentWarRoom:
         self._explicit_key = api_key
 
     async def analyze(self, query: str, session_context: dict = None) -> dict:
-        session_context = session_context or {}
+        session_context = session_context if isinstance(session_context, dict) else {}
         api_key = gemini_client.get_api_key(self._explicit_key)
 
         specialist_reports = await asyncio.gather(*[
@@ -128,9 +124,10 @@ class MultiAgentWarRoom:
         return report
 
     async def _run_gemini_specialist(self, api_key, spec, query, session_context):
+        sku, plan = self._target(query, session_context)
         context = (
-            f"[Context: SKU={session_context.get('sku_id', 'SKU001')}, "
-            f"Stock={session_context.get('current_stock', 1500)} units] "
+            f"[Product {sku}, {plan['current_stock']} units in stock, delivery {plan['lead_time_days']} days, "
+            f"service level {plan['service_level']}, region {plan['region']}] "
         )
         return await gemini_client.run_with_tools(
             api_key=api_key,
@@ -139,6 +136,7 @@ class MultiAgentWarRoom:
             registry=self.tools,
             tool_names=spec["tools"],
             max_steps=4,
+            defaults={**plan, "sku_id": sku},
         )
 
     async def _synthesize_with_gemini(self, api_key, query, reports) -> str:
@@ -148,103 +146,70 @@ class MultiAgentWarRoom:
         )
         return await gemini_client.generate_text(api_key, SYNTHESIS_PROMPT, f"Question: {query}\n\n{evidence}")
 
-    def _run_offline_specialist(self, spec_id, spec, query, session_context=None):
-        session_context = session_context or {}
-        skus = re.findall(r'SKU\d{3}', query.upper())
-        target_sku = skus[0] if skus else session_context.get("sku_id", "SKU001")
-        stock = session_context.get("current_stock", 1500)
+    @staticmethod
+    def _target(query, session_context):
+        """The product named in the question, else the one on the page, plus the page's settings."""
+        from src.agent_tools import get_product, page_settings
+        named = re.search(r"SKU\d{3}", query.upper())
+        sku = named.group(0) if named else session_context.get("sku_id") or "SKU001"
+        return get_product(sku)["sku_id"], page_settings(session_context)
 
-        tools_called = []
-        metrics = {}
+    def _run_offline_specialist(self, spec_id, spec, query, session_context=None):
+        from src.chat_answers import METHOD_LABEL, day, num, rupees
+
+        sku, plan = self._target(query, session_context or {})
+
+        def use(tool, **args):
+            data = json.loads(self.tools.call(tool, {"sku_id": sku, **args}))
+            if "error" in data:
+                raise RuntimeError(data["error"])
+            return data
 
         if spec_id == "demand_planner":
-            fc_raw = self.tools.call("run_demand_forecast", {"sku_id": target_sku})
-            tools_called.append("run_demand_forecast")
-            fc = json.loads(fc_raw) if isinstance(fc_raw, str) else fc_raw
-
-            fest_raw = self.tools.call("get_upcoming_festivals", {"days_ahead": 60})
-            tools_called.append("get_upcoming_festivals")
-            fest = json.loads(fest_raw) if isinstance(fest_raw, str) else fest_raw
-
-            upcoming_str = ""
-            fest_list = fest.get("festivals", [])
-            upcoming_festival = None
-            if fest_list:
-                top_f = fest_list[0]
-                upcoming_str = f" Approaching festival **{top_f['festival_name']}** in {top_f['days_until']} days will create an expected surge ({top_f['demand_impact']})."
-                upcoming_festival = {
-                    "name": top_f.get("festival_name", ""),
-                    "days_until": top_f.get("days_until", 0),
-                    "demand_impact": top_f.get("demand_impact", ""),
+            tools_called = ["run_demand_forecast", "get_upcoming_festivals"]
+            fc = use("run_demand_forecast", region=plan["region"])
+            festivals = [f for f in use("get_upcoming_festivals")["festivals"] if f["demand_multiplier"] != 1]
+            method = METHOD_LABEL.get(fc["winning_model"], fc["winning_model"])
+            analysis = (
+                f"- Expected sales: **{num(fc['total_30d_forecast_units'])} units** in 30 days, after {num(fc['sold_last_30_days_units'])} in the last 30\n"
+                f"- Method: {method}, {fc['mape_pct']:.1f}% average error"
+            )
+            if festivals:
+                f = festivals[0]
+                analysis += f"\n- {f['festival_name']} on {day(f['date'])}: sales ×{f['demand_multiplier']:.2f} at the peak"
+            metrics = {
+                "winning_model": fc["winning_model"],
+                "mape_pct": round(fc["mape_pct"], 2),
+                "total_30d_forecast_units": fc["total_30d_forecast_units"],
+                "avg_daily_forecast": round(fc["avg_daily_forecast"], 1),
+                "forecast_trend": fc["forecast_trend"],
+                "upcoming_festival": festivals[0] if festivals else None,
+            }
+        else:
+            tools_called = ["check_inventory_status"]
+            inv = use("check_inventory_status", **plan)
+            out, order = inv["runs_out_date"], inv["recommended_po_qty_units"]
+            if spec_id == "inventory_controller":
+                analysis = (
+                    f"- **{num(inv['current_stock'])} units** in stock, enough for {inv['days_of_supply']:g} days\n"
+                    f"- {'Runs out on ' + day(out) if out else 'Does not run out before ' + day(inv['forecast_end'])}\n"
+                    f"- {'Order **' + num(order) + ' units**' if order else 'No order needed yet'}"
+                )
+                metrics = {k: inv[k] for k in (
+                    "current_stock", "days_of_supply", "safety_stock_units", "reorder_point_units", "recommended_po_qty_units",
+                    "recommended_po_value_inr", "po_trigger_status", "runs_out_date", "reaches_reorder_point_date", "forecast_start", "forecast_end")}
+            else:
+                short = inv["stockout_risk_units"]
+                analysis = (
+                    f"- Order value: **{rupees(inv['recommended_po_value_inr'])}** at the selling price\n"
+                    f"- {num(short) + ' units short in 30 days without an order' if short else 'No units short in the next 30 days'}"
+                )
+                metrics = {
+                    "revenue_at_risk_inr": inv["revenue_at_risk_inr"],
+                    "required_capital_outlay_inr": inv["recommended_po_value_inr"],
+                    "stockout_risk_units": short,
+                    "holding_cost_inr": inv["monthly_holding_cost_inr"],
                 }
-
-            analysis = (
-                f"**Demand Forecast & Seasonality ({target_sku}):**\n"
-                f"- **Winning Auto-ML Model:** **{fc.get('winning_model', 'XGBoost')}** (MAPE: **{fc.get('mape_pct', 0):.2f}%**)\n"
-                f"- **30-Day Forward Demand:** **{int(fc.get('total_30d_forecast_units', 0)):,} units** (Avg: **{fc.get('avg_daily_forecast', 0):.1f} units/day**)\n"
-                f"- **Trajectory:** **{fc.get('forecast_trend', 'stable').capitalize()}**.{upcoming_str}"
-            )
-
-            metrics = {
-                "winning_model": fc.get("winning_model", "XGBoost"),
-                "mape_pct": round(fc.get("mape_pct", 0), 2),
-                "total_30d_forecast_units": int(fc.get("total_30d_forecast_units", 0)),
-                "avg_daily_forecast": round(fc.get("avg_daily_forecast", 0), 1),
-                "forecast_trend": fc.get("forecast_trend", "stable"),
-                "upcoming_festival": upcoming_festival,
-            }
-
-        elif spec_id == "inventory_controller":
-            inv_raw = self.tools.call("check_inventory_status", {"sku_id": target_sku, "current_stock": stock})
-            tools_called.append("check_inventory_status")
-            inv = json.loads(inv_raw) if isinstance(inv_raw, str) else inv_raw
-
-            dos = inv.get("days_of_supply", 0)
-            ss = inv.get("safety_stock_units", 0)
-            rop = inv.get("reorder_point_units", 0)
-            po_qty = inv.get("recommended_po_qty_units", 0)
-            po_val = inv.get("recommended_po_value_inr", 0)
-            status = inv.get("po_trigger_status", "STABLE")
-
-            analysis = (
-                f"**Inventory Coverage & Procurement ({target_sku}):**\n"
-                f"- **Current Warehouse Stock:** **{stock:,} units** (**{dos} Days of Supply**)\n"
-                f"- **Safety Stock Required ($SS$):** **{ss:,} units** | **Reorder Point ($ROP$):** **{rop:,} units**\n"
-                f"- **Procurement Status:** **{status}** → Immediate PO recommendation for **{po_qty:,} units**."
-            )
-
-            metrics = {
-                "current_stock": stock,
-                "days_of_supply": round(float(dos), 1),
-                "safety_stock_units": int(ss),
-                "reorder_point_units": int(rop),
-                "recommended_po_qty_units": int(po_qty),
-                "recommended_po_value_inr": round(float(po_val), 2),
-                "po_trigger_status": status,
-            }
-
-        elif spec_id == "risk_analyst":
-            inv_raw = self.tools.call("check_inventory_status", {"sku_id": target_sku, "current_stock": stock})
-            tools_called.append("check_inventory_status")
-            inv = json.loads(inv_raw) if isinstance(inv_raw, str) else inv_raw
-
-            risk_inr = inv.get("revenue_at_risk_inr", 0)
-            po_val = inv.get("recommended_po_value_inr", 0)
-            stockout_units = inv.get("stockout_risk_units", 0)
-
-            analysis = (
-                f"**Rupee Financial Risk Assessment ({target_sku}):**\n"
-                f"- **Projected Revenue at Risk:** **₹{risk_inr:,.2f}** ({stockout_units:,} units at risk)\n"
-                f"- **Required Capital Outlay:** **₹{po_val:,.2f}** for replenishment PO\n"
-                f"- **ROI on Action:** Acting now preserves **₹{risk_inr:,.2f}** in gross margin against holding cost of <₹5,000."
-            )
-
-            metrics = {
-                "revenue_at_risk_inr": round(float(risk_inr), 2),
-                "required_capital_outlay_inr": round(float(po_val), 2),
-                "stockout_risk_units": int(stockout_units),
-                "holding_cost_inr": 5000,
-            }
 
         return {
             "specialist_id": spec_id,
@@ -257,41 +222,15 @@ class MultiAgentWarRoom:
         }
 
     def _synthesize_reports(self, query, reports):
-        """Build a dynamic executive synthesis from the specialist reports' metrics."""
-        # Extract key metrics from specialist reports for dynamic synthesis
-        demand_m = {}
-        inv_m = {}
-        risk_m = {}
-        for r in reports:
-            m = r.get("metrics", {})
-            if r.get("specialist_id") == "demand_planner":
-                demand_m = m
-            elif r.get("specialist_id") == "inventory_controller":
-                inv_m = m
-            elif r.get("specialist_id") == "risk_analyst":
-                risk_m = m
+        """Three plain lines from the calculated numbers."""
+        from src.chat_answers import RuleAnswers, day, num, rupees
 
-        po_qty = inv_m.get("recommended_po_qty_units", 0)
-        po_val = inv_m.get("recommended_po_value_inr", 0)
-        status = inv_m.get("po_trigger_status", "STABLE")
-        model = demand_m.get("winning_model", "Auto-ML")
-        risk_inr = risk_m.get("revenue_at_risk_inr", 0)
-
-        # Build dynamic actions
-        actions = []
-        if po_qty > 0:
-            actions.append(f"1. **Procurement**: Authorize immediate PO for **{po_qty:,} units** (₹{po_val:,.0f}) — status: **{status}**.")
-        else:
-            actions.append(f"1. **Procurement**: No immediate PO required — stock coverage is healthy.")
-        actions.append(f"2. **Production Scheduling**: Align daily burn rates with the **{model}** forecast trajectory.")
-        if risk_inr > 0:
-            actions.append(f"3. **Risk Mitigation**: Release capital outlay to protect **₹{risk_inr:,.0f}** in revenue-at-risk.")
-        else:
-            actions.append(f"3. **Risk Mitigation**: No significant financial risk identified — maintain current procurement cadence.")
-
-        lines = [
-            "### 🏛️ Unified SCM Directive & Action Plan",
-            "**Consensus Action Plan:**",
-        ] + actions
-        return "\n".join(lines)
-
+        m = {r["specialist_id"]: r["metrics"] for r in reports}
+        inv, money = m["inventory_controller"], m["risk_analyst"]
+        order, out, short = inv["recommended_po_qty_units"], inv["runs_out_date"], money["stockout_risk_units"]
+        return "\n".join([
+            f"1. **Order**: {num(order)} units {RuleAnswers.order_when(inv)}." if order else "1. **Order**: nothing needed yet.",
+            f"2. **Stock**: runs out on {day(out)}, after {inv['days_of_supply']:g} days." if out else f"2. **Stock**: lasts until {day(inv['forecast_end'])} or longer.",
+            f"3. **Money**: the order is worth {rupees(money['required_capital_outlay_inr'])}. Without it, {num(short)} units are missing, worth {rupees(money['revenue_at_risk_inr'])} in sales." if order and short
+            else f"3. **Money**: the order is worth {rupees(money['required_capital_outlay_inr'])}." if order else "3. **Money**: nothing to spend now.",
+        ])

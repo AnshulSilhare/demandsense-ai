@@ -179,12 +179,22 @@ Three ready-made cases and five sliders. The result is always compared with the 
 
 | Part | What it does |
 | :--- | :--- |
-| **Chat** | Answers questions about one product and shows which calculations were used. |
+| **Chat** | Answers questions about stock, orders, expected sales, what-if cases, festivals and meanings, for one product or for all. It uses the numbers in the question and the stock, delivery time, service level and region set on the page. |
 | **Product review** | Looks at one product from three sides: demand, stock and money. |
 | **Compare cases** | Puts four plans side by side: current plan, promotion, late supplier and higher price. |
-| **All products** | Quick check of all 20 products. It assumes 1,500 units in stock for each. |
+| **All products** | Lists all 20 products by the day they run out, with the suggested order for each. |
 
-Every answer has a label: `Gemini` or `Rule-based answer`. Without a Gemini key, fixed rules write the answers and everything still works. The chat can call five tools: `run_demand_forecast`, `check_inventory_status`, `get_upcoming_festivals`, `run_whatif_scenario` and `list_available_skus`.
+Every answer has a label: `Gemini` or `Rule-based answer`. Without a Gemini key, fixed rules write the answers and everything still works.
+
+Questions to try:
+
+* "Which products run out first?"
+* "What if I cut the price by 20% and delivery is 5 days late?"
+* "I have 5,000 units of biscuits, should I order?"
+* "Compare noodles and biscuits"
+* "Why is the forecast for rice like this?"
+
+The rules never guess a missing number. "What if demand rises?" gets the question "By how much?", and a question they cannot answer gets a clear no. Gemini and the rules use the same calculations: `run_demand_forecast`, `check_inventory_status`, `run_whatif_scenario`, `rank_products`, `compare_products`, `compare_regions`, `explain_forecast`, `get_forecast_accuracy`, `get_upcoming_festivals` and `list_available_skus`.
 
 ### On a phone
 ![Overview, What-if, Order and Ask on a phone](docs/screenshots/phone.png)
@@ -376,6 +386,13 @@ streamlit run app.py --server.port 8514
 ```
 Open **`http://localhost:8514`** in your browser.
 
+### 4. Run the Tests
+```bash
+pip install pytest httpx
+python -m pytest tests
+```
+The tests ask the chat a fixed list of questions and compare the numbers with the Forecast and What-if routes. They never use a real Gemini key.
+
 ---
 
 ## ⚡ REST API Reference
@@ -395,11 +412,11 @@ The JSON routes behind the web page:
 | `POST` | `/api/upload-csv` | Form field `file` (CSV with `date`, `sku_id`, `units_sold`) | Loads your own data for a 30-minute session. |
 | `GET` | `/api/export/po-csv` | `sku`, `region`, `lead_time`, `service_level`, `stock` | Purchase order as a CSV file. |
 | `GET` | `/api/export/brief-pdf` | `sku`, `region`, `lead_time`, `service_level`, `stock` | 1-page executive brief as a PDF file. |
-| `POST` | `/api/agent/chat` | JSON: `query`, `session_id`, `session_context` | Answer with the tool calls used. |
-| `POST` | `/api/agent/brief` | None | Portfolio risk brief across all 20 SKUs, using an assumed stock of 1,500 units each. |
+| `POST` | `/api/agent/chat` | JSON: `query`, `session_id`, `session_context` | Answer with the tool calls used. `session_context` can hold `sku_id`, `region`, `current_stock`, `lead_time` and `service_level`. |
+| `POST` | `/api/agent/brief` | JSON: `session_context` (optional) | All 20 products by the day they run out, with suggested orders. |
 | `POST` | `/api/agent/warroom` | JSON: `query`, `session_context` | Reports from 3 specialist roles and a combined summary. |
-| `POST` | `/api/agent/scenarios` | JSON: `sku_id`, `current_stock` | Compares 4 what-if scenarios. |
-| `POST` | `/api/agent/reset` | None | Clears the chat memory. |
+| `POST` | `/api/agent/scenarios` | JSON: `sku_id`, `current_stock`, `region`, `lead_time`, `service_level` | Compares 4 what-if scenarios. |
+| `POST` | `/api/agent/reset` | JSON: `session_id` (optional) | Clears your own chat memory. |
 | `GET` | `/health` | None | Health check (also `/api/health`, `/ping`, `/status`). |
 
 ---
@@ -431,7 +448,9 @@ demandsense-ai/
 │   ├── business_impact.py          # Safety stock, reorder point, order and money
 │   ├── gemini_client.py            # Shared Gemini access (google-genai library)
 │   ├── llm_agent.py                # Written summary (Gemini or fixed rules)
-│   ├── agent_harness.py            # Chat
+│   ├── agent_harness.py            # Chat: Gemini first, fixed rules if it is not available
+│   ├── chat_questions.py           # Reads a question without AI
+│   ├── chat_answers.py             # Writes an answer without AI
 │   ├── agent_tools.py              # Calculations the chat can use
 │   ├── agent_warroom.py            # Product review: 3 specialist roles
 │   ├── analytics_helpers.py        # Trend and weekly pattern
@@ -439,7 +458,7 @@ demandsense-ai/
 │
 ├── 📂 static/                      # Web page: index.html, css/app.css and js/ (Apache ECharts for charts)
 ├── 📂 docs/screenshots/            # Screenshots used in this file
-├── 📂 tests/                       # Tests with a fake Gemini
+├── 📂 tests/                       # Chat questions with known answers, and tests with a fake Gemini
 │
 ├── 📂 data/                        # Generated sample data
 │   ├── 📂 raw/                     # 109,600 daily records

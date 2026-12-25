@@ -71,7 +71,7 @@
         ['Check the source', 'Open <strong>Where the numbers come from</strong> to see which numbers an answer used.'],
         ['Run a check', 'Product review, Compare cases and All products need no typing.'],
       ],
-      tip: 'If Gemini is not available, fixed rules answer. They know stock, forecasts, festivals and one promotion case.',
+      tip: 'If Gemini is not available, fixed rules answer. They know stock, orders, expected sales, what-if cases, comparisons and festivals.',
     },
   };
 

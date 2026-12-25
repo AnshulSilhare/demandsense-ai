@@ -53,7 +53,7 @@ from src.business_impact import OperationsImpactCalculator
 from src.llm_agent import LLMPrescriptiveAgent
 from src.agent_harness import AgentHarness
 from src.gemini_client import ENGINE_RULES, get_api_key, get_model_name
-from src.agent_tools import tools
+from src.agent_tools import page_settings, tools
 from src.agent_warroom import MultiAgentWarRoom
 from src.pdf_exporter import generate_executive_pdf_report
 from src.analytics_helpers import (
@@ -1078,144 +1078,71 @@ def export_brief_pdf(
 # AGENTIC AI ENDPOINTS — Conversational Chat, Briefings & Alerts
 # ═══════════════════════════════════════════════════════════════
 
-@app.post("/api/agent/chat")
-async def agent_chat_endpoint(request: Request):
-    """
-    Autonomous multi-turn agent chat endpoint.
-    Executes the ReAct reasoning loop with dynamic tool dispatching.
-    """
+CHAT_COOKIE = "ds_chat_id"
+
+
+async def _json_body(request: Request) -> dict:
+    """The JSON sent with a request, or {} if there is none."""
     try:
         body = await request.json()
-        query = body.get("query", "").strip()
-        if not query:
-            raise HTTPException(status_code=400, detail="Query string is required.")
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
 
-        session_context = body.get("session_context", {})
-        session_id = request.cookies.get("ds_session_id") or body.get("session_id", "default")
-        result = await agent_instance.run(user_query=query, session_context=session_context, session_id=session_id)
-        return JSONResponse(content=result)
-    except HTTPException:
-        raise
+
+def _chat_id(request: Request, body: dict) -> str:
+    """Each visitor has their own chat memory: a session_id in the request, else a cookie, else a new id."""
+    return str(body.get("session_id") or request.cookies.get(CHAT_COOKIE) or uuid.uuid4())[:64]
+
+
+@app.post("/api/agent/chat")
+async def agent_chat_endpoint(request: Request):
+    """Answer one question. Gemini if it is available, otherwise fixed rules. Both use the same tools."""
+    body = await _json_body(request)
+    query = str(body.get("query") or "").strip()[:500]
+    if not query:
+        raise HTTPException(status_code=400, detail="Query string is required.")
+    chat_id = _chat_id(request, body)
+    try:
+        result = await agent_instance.run(user_query=query, session_context=body.get("session_context"), session_id=chat_id)
     except Exception as e:
-        logger.error(f"[API Agent] Error processing query: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"error": str(e), "answer": f"Agent encountered an error: {str(e)}", "steps": [], "tools_called": []}
-        )
+        logger.exception(f"[API Agent] Error processing query: {e}")
+        return JSONResponse(status_code=500, content={"error": "The question could not be answered.", "steps": [], "tools_called": []})
+    response = JSONResponse(content=result)
+    if not body.get("session_id"):
+        response.set_cookie(CHAT_COOKIE, chat_id, max_age=2 * 3600, httponly=True, samesite="lax")
+    return response
 
 
 @app.post("/api/agent/brief")
 async def agent_brief_endpoint(request: Request):
-    """
-    Generate proactive daily executive portfolio briefing.
-    Performs autonomous multi-SKU risk analysis across all products & festival windows.
-    """
+    """Check all products with the stock, region, delivery time and service level sent by the page."""
+    body = await _json_body(request)
     try:
-        # Check upcoming festivals (next 45 days)
-        fest_data = tools.call("get_upcoming_festivals", {"days_ahead": 45})
-        import json
-        fest_json = json.loads(fest_data) if isinstance(fest_data, str) else fest_data
-        festivals = fest_json.get("festivals", [])
-
-        # Scan SKUs for critical risk indicators
-        critical_skus = []
-        watch_skus = []
-        healthy_skus = []
-        total_risk_inr = 0.0
-
-        for p in PRODUCTS:
-            sku_id = p["sku_id"]
-            name = p["name"]
-            price = p["base_price"]
-            base_demand = p["base_demand"]
-            seasonality = p.get("seasonality", {})
-
-            # Check if any upcoming festival has multiplier > 1.3 for this SKU
-            active_fest_spikes = []
-            for fest in festivals:
-                f_id = fest.get("festival_id", "")
-                mult = seasonality.get(f_id, 1.0)
-                if mult >= 1.3:
-                    active_fest_spikes.append(f"{fest['festival_name']} ({mult}x in {fest['days_until']}d)")
-
-            # Estimate default operational risk profile
-            default_stock = 1500
-            daily_burn = base_demand * 1.1
-            dos = round(default_stock / max(1.0, daily_burn), 1)
-
-            if len(active_fest_spikes) > 0 and dos < 20:
-                est_risk = round(base_demand * 15 * price, 2)
-                total_risk_inr += est_risk
-                critical_skus.append({
-                    "sku_id": sku_id,
-                    "name": name,
-                    "category": p["category"],
-                    "days_of_supply": dos,
-                    "risk_reason": f"High demand surge: {', '.join(active_fest_spikes)}",
-                    "revenue_at_risk_inr": est_risk,
-                    "recommended_action": f"Issue PO for {int(base_demand * 25):,} units immediately."
-                })
-            elif dos < 15:
-                watch_skus.append({
-                    "sku_id": sku_id,
-                    "name": name,
-                    "days_of_supply": dos,
-                    "risk_reason": f"Low on-hand coverage ({dos} days remaining)"
-                })
-            else:
-                healthy_skus.append(sku_id)
-
-        # Build natural language briefing narrative
-        brief_lines = [
-            f"### 📋 Autonomous Supply Chain Portfolio Brief",
-            f"**Scan Time:** {datetime.now().strftime('%d %b %Y, %I:%M %p')} | **Portfolio Coverage:** {len(PRODUCTS)} SKUs across 5 Regions",
-            "",
-            f"**Portfolio Health Status:** {'🔴 HIGH RISK' if len(critical_skus) > 0 else '🟢 STABLE'}",
-            f"- **Total Revenue at Risk:** ₹{total_risk_inr:,.2f}",
-            f"- **Critical SKUs Requiring Immediate Action:** {len(critical_skus)}",
-            f"- **Watch List SKUs:** {len(watch_skus)}",
-            f"- **Healthy Active SKUs:** {len(healthy_skus)}",
-            ""
-        ]
-
-        if critical_skus:
-            brief_lines.append("#### 🔴 Urgent Procurement Directives:")
-            for item in critical_skus:
-                brief_lines.append(
-                    f"1. **{item['name']} ({item['sku_id']})**: {item['days_of_supply']} DOS remaining. "
-                    f"*{item['risk_reason']}*. Est. Risk: **₹{item['revenue_at_risk_inr']:,.2f}**. → {item['recommended_action']}"
-                )
-            brief_lines.append("")
-
-        if festivals:
-            brief_lines.append("#### 🎉 Upcoming Demand Multiplier Windows:")
-            for f in festivals[:3]:
-                brief_lines.append(f"- **{f['festival_name']}** ({f['date']}, in {f['days_until']} days): {f['demand_impact']}")
-
-        brief_text = "\n".join(brief_lines)
-
+        ranked = json.loads(tools.call("rank_products", page_settings(body.get("session_context"))))
+        if "error" in ranked:
+            raise RuntimeError(ranked["error"])
+        groups = {status: [p for p in ranked["products"] if p["status"] == status] for status in ranked["counts"]}
+        out, low, enough = groups["runs_out"], groups["low"], groups["enough"]
         return JSONResponse(content={
-            "brief": brief_text,
-            "critical_skus": critical_skus,
-            "watch_skus": watch_skus,
-            "healthy_count": len(healthy_skus),
-            "total_risk_inr": total_risk_inr,
-            "upcoming_festivals_count": len(festivals),
+            "brief": f"{len(out)} run out in the next 30 days, {len(low)} get low, {len(enough)} have enough stock.",
+            "critical_skus": out,
+            "watch_skus": low,
+            "healthy_skus": enough,
+            "healthy_count": len(enough),
+            "total_order_units": ranked["total_order_units"],
+            "total_order_value_inr": ranked["total_order_value_inr"],
             "engine": ENGINE_RULES
         })
     except Exception as e:
-        logger.error(f"[API Agent Brief] Error generating brief: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"error": str(e), "brief": "Failed to generate brief.", "critical_skus": []}
-        )
+        logger.exception(f"[API Agent Brief] Error generating brief: {e}")
+        return JSONResponse(status_code=500, content={"error": "The check failed.", "critical_skus": []})
 
 
 @app.post("/api/agent/reset")
 async def agent_reset_endpoint(request: Request):
-    """Reset agent conversation memory."""
-    sid = request.cookies.get("ds_session_id") or "default"
-    agent_instance.reset_memory(session_id=sid)
+    """Forget this visitor's chat. Other visitors keep theirs."""
+    agent_instance.reset_memory(session_id=_chat_id(request, await _json_body(request)))
     return JSONResponse(content={"status": "ok", "message": "Agent memory reset successfully."})
 
 
@@ -1260,35 +1187,22 @@ async def agent_scenarios_endpoint(request: Request):
     try:
         body = await request.json()
         sku_id = body.get("sku_id", "SKU001")
-        current_stock = body.get("current_stock", 1500)
+        plan = page_settings(body)
+        current_stock = plan["current_stock"]
+        base = {"sku_id": sku_id, **plan}
 
         scenarios = [
-            {
-                "name": "Baseline (No Changes)",
-                "params": {"sku_id": sku_id, "current_stock": current_stock},
-            },
-            {
-                "name": "Aggressive Promotion (-10% price, +15% promo)",
-                "params": {"sku_id": sku_id, "price_change_pct": -10, "promo_lift_pct": 15, "current_stock": current_stock},
-            },
-            {
-                "name": "Supply Disruption (+5 day lead time, +10% demand)",
-                "params": {"sku_id": sku_id, "lead_time_change_days": 5, "demand_change_pct": 10, "current_stock": current_stock},
-            },
-            {
-                "name": "Conservative (Price increase +8%, demand -5%)",
-                "params": {"sku_id": sku_id, "price_change_pct": 8, "demand_change_pct": -5, "current_stock": current_stock},
-            },
+            {"name": "Baseline (No Changes)", "params": base},
+            {"name": "Aggressive Promotion (-10% price, +15% promo)", "params": {**base, "price_change_pct": -10, "promo_lift_pct": 15}},
+            {"name": "Supply Disruption (+5 day lead time, +10% demand)", "params": {**base, "lead_time_change_days": 5, "demand_change_pct": 10}},
+            {"name": "Conservative (Price increase +8%, demand -5%)", "params": {**base, "price_change_pct": 8, "demand_change_pct": -5}},
         ]
 
         results = []
         for scenario in scenarios:
             if scenario["name"].startswith("Baseline"):
                 # Run base forecast + inventory check
-                inv_result = tools.call("check_inventory_status", {
-                    "sku_id": sku_id,
-                    "current_stock": current_stock,
-                })
+                inv_result = tools.call("check_inventory_status", scenario["params"])
                 inv_data = json.loads(inv_result) if isinstance(inv_result, str) else inv_result
                 results.append({
                     "scenario_name": scenario["name"],
@@ -1334,7 +1248,7 @@ async def agent_scenarios_endpoint(request: Request):
             "current_stock": current_stock,
             "scenarios": results,
             "recommended_scenario": best_scenario,
-            "recommendation_rationale": f"{best_scenario} provides the optimal balance of demand coverage and risk mitigation for this SKU.",
+            "recommendation_rationale": f"{best_scenario} has the best mix of days of stock and sales value at risk. Profit is not part of this score.",
             "engine": ENGINE_RULES,
         })
     except Exception as e:

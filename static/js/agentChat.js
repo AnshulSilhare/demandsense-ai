@@ -23,37 +23,13 @@
   const products = () => state().config?.products || [];
   const nameOf = sku => products().find(p => p.sku_id === sku)?.name || sku;
 
-  // Finds the product a question is about. The server looks at one word at a time and can mix up
-  // "Premium Chips" and "Premium Detergent", so the product code is added to every question.
-  const VAGUE = ['premium', 'pure', 'fresh', 'instant', 'traditional', 'pack'];
-  function productIn(text) {
-    const code = /\bsku[\s\-#]?(\d{1,3})\b/i.exec(text);
-    if (code) return `SKU${code[1].padStart(3, '0')}`;
-    const words = new Set(text.toLowerCase().split(/[^a-z]+/));
-    let best = null;
-    products().forEach(p => {
-      const hits = p.name.toLowerCase().split(/[^a-z]+/).filter(w => w.length > 2 && words.has(w));
-      if (hits.some(w => !VAGUE.includes(w)) && hits.length > (best?.n || 0)) best = { sku: p.sku_id, n: hits.length };
-    });
-    return best?.sku || null;
-  }
-  const aboutAll = text => /\b(all|every|each|which|what|most) (of the )?(\w+ )?(products?|skus?|items?)\b|\bportfolio\b/i.test(text);
+  // The settings chosen on the page. Every answer and check on this screen uses them.
+  const settings = () => {
+    const s = state();
+    return { sku_id: s.sku, region: s.region, current_stock: s.stock, lead_time: s.leadTime, service_level: s.serviceLevel };
+  };
 
   // ═══ SERVER TEXT TO HTML ═══
-  // The fixed rules use long headings. These say the same in plain words. Gemini's words are never changed.
-  const PLAIN = [
-    [/^Key Operational Metrics$/i, 'Key numbers'],
-    [/^(Executive Action|Production & Sourcing|Strategic Contingency|Procurement) Directive$/i, 'What to do'],
-    [/^(Financial|Scenario Capital) & .*Summary$/i, 'Money'],
-    [/^Scenario Baseline Comparison$/i, 'Compared with the current plan'],
-    [/^Upcoming Peak Windows$/i, 'Dates'],
-    [/^Inventory & Procurement Analysis:/i, 'Stock and order:'],
-    [/^Operational Diagnostic:/i, 'Stock check:'],
-    [/^Upcoming Indian Festival Demand Windows/i, 'Festivals coming up'],
-    [/^Unified SCM Directive & Action Plan$/i, ''],
-    [/^\**Consensus Action Plan:?\**$/i, ''],
-  ];
-
   function inline(s) {
     return esc(s)
       .replace(/`([^`]+)`/g, '<code>$1</code>')
@@ -61,23 +37,22 @@
       .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
   }
 
-  function toHtml(text, engine) {
+  // Headings, lists, tables and paragraphs, as Gemini writes them
+  function toHtml(text) {
     const out = [];
     let list = null;
-    let boxed = false;
+    let rows = [];
     const endList = () => { if (list) { out.push(`</${list}>`); list = null; } };
-    const plain = s => (engine === 'gemini' ? s : PLAIN.reduce((t, [from, to]) => t.replace(from, to), s));
+    const endTable = () => { if (rows.length) { out.push(drawTable({ head: rows[0], rows: rows.slice(1) }, inline)); rows = []; } };
 
     app().fmt.words(text).split(/\r?\n/).forEach(raw => {
       const line = raw.trim();
-      const block = /^:::\s*(\w*)/.exec(line);
-      if (block) {
+      if (/^\|.*\|$/.test(line)) {
         endList();
-        if (boxed) out.push('</div>');
-        boxed = !!block[1];
-        if (boxed) out.push(`<div class="ds-ans__part${block[1].toLowerCase() === 'directive' ? ' ds-ans__do' : ''}">`);
+        if (!/^[|\s:-]+$/.test(line)) rows.push(line.slice(1, -1).split('|').map(c => c.trim()));
         return;
       }
+      endTable();
       const head = /^(#{1,6})\s+(.*)$/.exec(line);
       const item = /^(?:[-*•]|(\d+)[.)])\s+(.*)$/.exec(line);
       if (item) {
@@ -87,13 +62,31 @@
         return;
       }
       endList();
-      const words = plain(head ? head[2].trim() : line);
+      const words = head ? head[2].trim() : line;
       if (!words) return;
       out.push(head ? (head[1].length <= 3 ? `<h3>${inline(words)}</h3>` : `<h4>${inline(words)}</h4>`) : `<p>${inline(words)}</p>`);
     });
     endList();
-    if (boxed) out.push('</div>');
+    endTable();
     return out.join('');
+  }
+
+  const isNumber = c => /^[₹×]?[\d,.]+( units|%)?$/.test(c.replace(/\*/g, ''));
+  function drawTable(t, show = esc) {
+    const right = t.head.map((_, n) => n > 0 && t.rows.every(r => isNumber(r[n] || '') || r[n] === 'No order'));
+    const cls = n => (right[n] ? ' class="ds-num"' : '');
+    return `<div class="ds-ans__table" tabindex="0" role="region" aria-label="Numbers"><table class="ds-table">
+      <thead><tr>${t.head.map((c, n) => (c ? `<th scope="col"${cls(n)}>${show(c)}</th>` : '<td></td>')).join('')}</tr></thead>
+      <tbody>${t.rows.map(r => `<tr>${r.map((c, n) => (n ? `<td${cls(n)}>${show(c)}</td>` : `<th scope="row">${show(c)}</th>`)).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+
+  // An answer from the fixed rules: the decision, the numbers, the reason
+  function drawCard(c) {
+    return `<h3>${esc(c.title)}</h3>
+      ${c.facts ? `<dl class="ds-ans__facts">${c.facts.map(f => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join('')}</dl>` : ''}
+      ${c.table ? drawTable(c.table) : ''}
+      ${(c.why || []).map(w => `<p>${esc(w)}</p>`).join('')}
+      ${c.note ? `<p class="ds-note">${esc(c.note)}</p>` : ''}`;
   }
 
   const badge = engine => (engine === 'gemini'
@@ -106,32 +99,49 @@
     run_demand_forecast: 'Read the 30-day forecast',
     run_whatif_scenario: 'Worked out a what-if case',
     get_upcoming_festivals: 'Looked up festival dates',
-    generate_portfolio_brief: 'Checked all products',
+    rank_products: 'Checked all products',
+    compare_products: 'Compared the products',
+    compare_regions: 'Compared the regions',
+    explain_forecast: 'Looked at past sales, seasons and festivals',
+    get_forecast_accuracy: 'Read the test of the five methods',
     list_available_skus: 'Listed the products',
-    run_warroom: 'Reviewed demand, stock and money',
   };
 
   // The screens that show more about an answer
   const NEXT = {
     check_inventory_status: [['tab5', 'See the order'], ['tab3', 'See the stock']],
-    run_warroom: [['tab5', 'See the order'], ['tab3', 'See the stock']],
     run_demand_forecast: [['tab1', 'See the forecast'], ['tab3', 'See the stock']],
     run_whatif_scenario: [['tab4', 'Try your own what-if']],
     get_upcoming_festivals: [['tab1', 'See the forecast']],
-    generate_portfolio_brief: [['overview', 'See all products']],
+    rank_products: [['overview', 'See the Overview']],
+    explain_forecast: [['tab1', 'See the forecast']],
+    get_forecast_accuracy: [['tab1', 'See the forecast']],
   };
+
+  // Follow-up questions under a Gemini answer. The fixed rules send their own.
+  const FOLLOW = {
+    check_inventory_status: [['What if delivery is 5 days late?', 'What if delivery of {it} is 5 days late?'], ['Which products run out first?', 'Which products run out first?']],
+    run_whatif_scenario: [['What if demand rises by 20%?', 'What if demand for {it} rises by 20%?'], ['Should I reorder it now?', 'Should I reorder {it}?']],
+    run_demand_forecast: [['Why this number?', 'Why is the forecast for {it} like this?'], ['Should I reorder it?', 'Should I reorder {it}?']],
+    rank_products: [['Which products sell most?', 'Which products sell the most?']],
+  };
+  const followUps = (tools, sku) => tools.flatMap(t => FOLLOW[t] || []).slice(0, 3)
+    .map(([label, q]) => ({ label, ask: q.replace('{it}', `${nameOf(sku)} (${sku})`) }));
+  const askButtons = asks => asks.map(a => `<button type="button" class="ds-btn" data-ask="${esc(a.ask)}">${esc(a.label)}</button>`).join('');
 
   function drawStarters() {
     const sku = state().sku;
     const name = nameOf(sku);
-    const ask = [
-      ['Should I reorder it?', `Should I reorder ${name} (${sku})?`],
-      ['How much will it sell?', `What is the 30-day forecast for ${name} (${sku})?`],
-      ['What if I run a promotion?', `What if I run a 15% promotion on ${name} (${sku}) and delivery is 3 days late?`],
-    ];
+    const it = `${name} (${sku})`;
     el('askLog').dataset.empty = `What do you want to know about ${name}?`;
-    el('askTry').innerHTML = `<p class="ds-note">About ${esc(name)}</p>`
-      + ask.map(([label, q]) => `<button type="button" class="ds-btn" data-ask="${esc(q)}">${label}</button>`).join('');
+    el('askTry').innerHTML = `<p class="ds-note">About ${esc(name)}</p>${askButtons([
+      { label: 'Should I reorder it?', ask: `Should I reorder ${it}?` },
+      { label: 'What if I cut the price by 10%?', ask: `What if I cut the price of ${it} by 10%?` },
+      { label: 'Why is the forecast like this?', ask: `Why is the forecast for ${it} like this?` },
+    ])}<p class="ds-note">About all products</p>${askButtons([
+      { label: 'Which products run out first?', ask: 'Which products run out first?' },
+      { label: 'Compare noodles and biscuits', ask: 'Compare noodles and biscuits' },
+    ])}`;
   }
 
   function addNode(cls, html) {
@@ -168,35 +178,26 @@
     el('askSend').disabled = true;
     el('askInput').value = '';
 
-    const named = productIn(question);
-    const all = !named && aboutAll(question);
-    const sku = named || state().sku;
-    // The server remembers the last product it talked about, so say which one is meant now
-    const sent = all || /\bsku[\s\-#]?\d/i.test(question) ? question : `${question} (${sku})`;
-
-    const mine = addNode('ds-say', `<p>${esc(question)}</p>`);
+    const mine = addNode('ds-say', `<p>${esc(question.replace(/ \(SKU\d{3}\)/g, ''))}</p>`);
     const reply = addNode('ds-ans ds-ans--wait', '<p>Working on the answer</p>');
     showFrom(mine);
     const slow = setTimeout(() => { reply.innerHTML = '<p>Still working. The free server can take about a minute to wake up.</p>'; }, 6000);
 
     try {
-      const s = state();
-      const d = await app().api.post('/api/agent/chat', {
-        query: sent,
-        session_context: { sku_id: sku, region: s.region, current_stock: s.stock, lead_time: s.leadTime },
-      });
+      const d = await app().api.post('/api/agent/chat', { query: question, session_context: settings() });
       if (!d.answer) throw new Error(d.error || 'empty answer');
-      reply.className = 'ds-ans';
-      const used = d.tools_called || [];
+      const used = [...new Set(d.tools_called || [])];
+      const sku = d.active_sku || state().sku;
+      const asks = d.card ? d.card.asks || [] : followUps(used, sku);
       const next = used.flatMap(t => NEXT[t] || []).filter((x, n, a) => a.findIndex(y => y[0] === x[0]) === n).slice(0, 2);
-      const oneOnly = all && d.engine !== 'gemini' && !used.includes('generate_portfolio_brief');
+      reply.className = 'ds-ans';
       reply.innerHTML = `${badge(d.engine)}
-        ${oneOnly ? '<p class="ds-hint">The fixed rules answer about one product at a time. The Overview ranks all 20 products.</p>' : ''}
-        <div class="ds-ans__text">${toHtml(d.answer, d.engine)}</div>
+        <div class="ds-ans__text">${d.card ? drawCard(d.card) : toHtml(d.answer)}</div>
+        ${asks.length ? `<div class="ds-actions" role="group" aria-label="Ask next">${askButtons(asks)}</div>` : ''}
         ${drawSteps(d.steps || [])}
-        ${next.length || oneOnly ? `<div class="ds-actions">${(oneOnly ? [['overview', 'See all products']] : next)
-          .map(([tab, label]) => `<button type="button" class="ds-btn" data-go="${tab}" data-sku="${esc(d.active_sku || sku)}">${label}</button>`).join('')}</div>` : ''}`;
-      if (d.active_sku && !all && d.active_sku !== state().sku) pick(d.active_sku);
+        ${next.length ? `<p class="ds-ans__go">${next
+          .map(([tab, label]) => `<button type="button" class="ds-link" data-go="${tab}" data-sku="${esc(sku)}">${label}</button>`).join('')}</p>` : ''}`;
+      if (sku !== state().sku) pick(sku);
     } catch (e) {
       console.warn('Chat failed:', e);
       reply.className = 'ds-ans';
@@ -224,22 +225,23 @@
       wait: sku => `Reviewing ${nameOf(sku)}`,
       get: sku => app().api.post('/api/agent/warroom', {
         query: `Conduct a cross-functional review for ${sku}`,
-        session_context: { sku_id: sku, current_stock: state().stock },
+        session_context: { ...settings(), sku_id: sku },
       }),
       draw: drawReview,
     },
     cases: {
       wait: sku => `Working out four cases for ${nameOf(sku)}`,
-      get: sku => app().api.post('/api/agent/scenarios', { sku_id: sku, current_stock: state().stock }),
+      get: sku => app().api.post('/api/agent/scenarios', { ...settings(), sku_id: sku }),
       draw: drawCases,
     },
-    all: { wait: () => 'Checking all products', get: () => app().api.post('/api/agent/brief', {}), draw: drawAll },
+    all: { wait: () => 'Checking all products', get: () => app().api.post('/api/agent/brief', { session_context: settings() }), draw: drawAll },
   };
 
   async function runCheck() {
     const check = CHECKS[mode];
     const sku = state().sku;
-    const key = [mode, mode === 'all' ? '' : sku, state().stock].join('|');
+    const { sku_id, ...rest } = settings();
+    const key = [mode, mode === 'all' ? '' : sku, ...Object.values(rest)].join('|');
     const box = el('askResult');
     if (key === wanted && box.dataset.done === key) return;
     wanted = key;
@@ -269,7 +271,7 @@
       if (!r) return '';
       const hasNumbers = r.metrics && Object.keys(r.metrics).length;
       // Fixed rules only repeat the numbers above, so their sentences are shown when there are no numbers
-      const text = r.engine === 'gemini' || !hasNumbers ? `<div class="ds-ans__text">${toHtml(r.analysis || '', r.engine)}</div>` : '';
+      const text = r.engine === 'gemini' || !hasNumbers ? `<div class="ds-ans__text">${toHtml(r.analysis || '')}</div>` : '';
       return `<div class="ds-panel"><div class="ds-panelhead"><h2 class="ds-h2">${title}</h2>${badge(r.engine)}</div>${hasNumbers ? view(r.metrics) : ''}${text}</div>`;
     };
     const big = (n, what) => `<p class="ds-big"><strong>${n}</strong> ${what}</p>`;
@@ -285,7 +287,7 @@
       </div>
       <div class="ds-panel ds-block">
         <div class="ds-panelhead"><h2 class="ds-h2">What the three views add up to</h2>${badge(d.synthesis_engine)}</div>
-        <div class="ds-ans__text">${toHtml(d.synthesis || '', d.synthesis_engine)}</div>
+        <div class="ds-ans__text">${toHtml(d.synthesis || '')}</div>
         <div class="ds-actions"><button type="button" class="ds-btn ds-btn--main" data-go="tab5" data-sku="${esc(sku)}">See the order</button><button type="button" class="ds-btn" data-go="tab3" data-sku="${esc(sku)}">See the stock</button></div>
       </div>`;
   }
@@ -316,35 +318,37 @@
       </div>`;
   }
 
-  // "Pongal (1.5x in 20d), Pongal (1.5x in 21d)" becomes one short sentence
-  function reason(s) {
-    const found = new Map([...String(s.risk_reason).replace(/^[^:]*:/, '').matchAll(/([^,(]+) \(([\d.]+)x in \d+d\)/g)].map(m => [m[1].trim(), m[2]]));
-    return found.size ? `Sells more before ${[...found].map(([f, x]) => `${esc(f)} (${x} times)`).join(', ')}` : 'Low stock';
-  }
-
   function drawAll(d) {
-    const urgent = d.critical_skus || [];
-    const watch = [...(d.watch_skus || [])].sort((a, b) => a.days_of_supply - b.days_of_supply);
-    const row = (s, tone, tag) => `<tr><th scope="row"><button type="button" class="ds-link" data-review="${esc(s.sku_id)}">${esc(s.name)}</button></th>
-      <td><span class="ds-tag ds-tag--${tone}">${tag}</span></td><td class="ds-num ds-strong">${s.days_of_supply} days</td><td class="ds-all__why">${reason(s)}</td></tr>`;
+    const out = d.critical_skus || [];
+    const low = d.watch_skus || [];
+    const enough = d.healthy_skus || [];
+    const row = s => {
+      const [tone, tag] = s.runs_out ? ['risk', state().stock > 0 ? `Runs out ${app().fmt.day(s.runs_out)}` : 'Out of stock']
+        : s.status === 'low' ? ['warn', `Low from ${app().fmt.day(s.low_from)}`] : ['ok', 'Enough stock'];
+      return `<tr><th scope="row"><button type="button" class="ds-link" data-review="${esc(s.sku_id)}">${esc(s.name)}</button></th>
+        <td><span class="ds-tag ds-tag--${tone}">${tag}</span></td><td class="ds-num">${s.days_of_supply} days</td>
+        <td class="ds-num ds-strong"${s.order_units ? ' data-order' : ''}>${s.order_units ? num(s.order_units) : 'No order'}</td></tr>`;
+    };
     return `
       <div class="ds-ink ds-block">
-        <div class="ds-panelhead"><h2 class="ds-decision__title">${urgent.length} urgent, ${watch.length} to watch, ${d.healthy_count} fine</h2>${badge(d.engine)}</div>
-        <p class="ds-lead">This quick check assumes 1,500 units in stock for every product. The Overview uses your own stock number, ${num(state().stock)}, so its days are different.</p>
+        <div class="ds-panelhead"><h2 class="ds-decision__title">${out.length} run out, ${low.length} get low, ${enough.length} have enough</h2>${badge(d.engine)}</div>
+        <p class="ds-lead">${d.total_order_units ? `All suggested orders for the next 30 days are ${num(d.total_order_units)} units, worth ${rupees(d.total_order_value_inr)}.` : 'No product needs an order in the next 30 days.'}</p>
         <div class="ds-actions"><button type="button" class="ds-btn ds-btn--main" data-go="overview">See the Overview</button></div>
       </div>
       <div class="ds-panel ds-tablebox">
-        <table class="ds-table ds-all"><thead><tr><th scope="col">Product</th><th scope="col">Status</th><th scope="col" class="ds-num">Stock left</th><th scope="col">Why</th></tr></thead>
-        <tbody>${urgent.map(s => row(s, 'risk', 'Urgent')).join('')}${watch.map(s => row(s, 'warn', 'Watch')).join('')}</tbody></table>
+        <table class="ds-table ds-all"><thead><tr><th scope="col">Product</th><th scope="col">Status</th><th scope="col" class="ds-num">Stock left</th><th scope="col" class="ds-num">Order</th></tr></thead>
+        <tbody>${[...out, ...low, ...enough].map(row).join('')}</tbody></table>
       </div>
-      <p class="ds-note ds-undernote">Urgent: less than 20 days of stock and a festival within 45 days that lifts sales by 1.3 times or more. Watch: less than 15 days of stock.</p>`;
+      <p class="ds-note ds-undernote">Choose a product to see its review.</p>`;
   }
 
   // ═══ SCREEN ═══
   function drawBasis() {
     const s = state();
-    el('askBasis').textContent = mode === 'all' ? ''
-      : `Uses ${s.dataset ? 'the sample data (not your file), ' : ''}all-India sales, 7-day delivery, 99% service level and ${num(s.stock)} units in stock.`;
+    const c = state().config || {};
+    const place = s.region === 'ALL' ? 'all-India sales' : `sales in ${(c.regions || []).find(r => r.id === s.region)?.name || s.region}`;
+    const level = c.service_levels?.[s.serviceLevel]?.target_pct;
+    el('askBasis').textContent = `Uses ${s.dataset ? 'the sample data (not your file), ' : ''}${place}, ${s.leadTime}-day delivery${level ? `, ${level}% service level` : ''} and ${num(s.stock)} units in stock${mode === 'all' ? ' for every product' : ''}.`;
   }
 
   function load() {
@@ -352,7 +356,7 @@
     if (!list.options.length) list.innerHTML = products().map(p => `<option value="${esc(p.sku_id)}">${esc(p.name)}</option>`).join('');
     list.value = state().sku;
     el('askModes').querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
-    el('askPick').hidden = mode === 'all';
+    el('askSku').parentElement.hidden = mode === 'all';
     el('askChat').hidden = mode !== 'chat';
     el('askResult').hidden = mode === 'chat';
     drawBasis();

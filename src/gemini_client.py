@@ -25,7 +25,7 @@ ENGINE_GEMINI = "gemini"
 ENGINE_RULES = "rule_based"
 
 REQUEST_TIMEOUT_MS = 40_000   # one Gemini request
-MAX_TOOL_RESULT_CHARS = 6_000
+MAX_TOOL_RESULT_CHARS = 8_000
 
 
 class GeminiError(RuntimeError):
@@ -126,18 +126,21 @@ async def run_with_tools(
     tool_names: Optional[List[str]] = None,
     history: Optional[list] = None,
     max_steps: int = 6,
+    defaults: Optional[dict] = None,
 ) -> dict:
     """
     Ask Gemini a question and let it call our tools until it answers in text.
 
     Returns {"text", "steps", "tools_called"}. Raises if there is no text answer.
     `history` is a list of (question, answer) text pairs.
+    `defaults` are the settings chosen on the page. A tool gets them when Gemini leaves them out.
     """
     from google.genai import types
 
     schemas = [s for s in registry.get_tool_schemas()
                if tool_names is None or s["name"] in tool_names]
     allowed = {s["name"] for s in schemas}
+    takes = {s["name"]: s["parameters"].get("properties", {}) for s in schemas}
 
     def config(allow_tools: bool):
         return types.GenerateContentConfig(
@@ -180,6 +183,10 @@ async def run_with_tools(
                 args = {k: int(v) if isinstance(v, float) and v.is_integer() else v
                         for k, v in (call.args or {}).items()}
                 if call.name in allowed:
+                    # Not for optional products: "festivals for all products" must stay possible
+                    needed = next(s for s in schemas if s["name"] == call.name)["parameters"].get("required", [])
+                    args = {**{k: v for k, v in (defaults or {}).items()
+                               if k in takes[call.name] and (k != "sku_id" or k in needed)}, **args}
                     result_str = registry.call(call.name, args)
                 else:
                     result_str = json.dumps({"error": f"Tool '{call.name}' is not available."})
