@@ -1,6 +1,6 @@
 /* DemandSense AI: planner's worksheet.
    New styles only. Class names start with "ds-" so they never meet the old ones in styles.css.
-   Screens moved here so far: header, menu, filters, Overview, Forecast. */
+   Screens moved here so far: header, menu, filters, Overview, Forecast, Stock, What-if, side panel. */
 
 /* 1. Tokens. The dark "ink" panel holds the decision on each screen, in both themes. */
 :root {
@@ -263,6 +263,100 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
 .ds-toast { position: fixed; right: 24px; bottom: 24px; z-index: 70; max-width: min(420px, calc(100vw - 32px)); padding: 12px 16px; color: var(--ds-ink); background: var(--ds-surface); border: 1px solid var(--ds-ink2); border-radius: 12px; }
 .ds-toast--bad { color: var(--ds-risk); border-color: var(--ds-risk); }
 
+/* Stock */
+.ds-hero--stock .ds-h1 { font-size: 36px; }
+.ds-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+.ds-hero .ds-actions .ds-btn { margin-top: 0; }
+.ds-ink .ds-btn--quiet { color: #ffffff; background: none; border-color: var(--ds-panel-ink2); }
+.ds-ink .ds-btn--quiet:hover { border-color: #ffffff; background: var(--ds-panel-line); }
+.ds-needs { align-self: center; }
+.ds-need { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: baseline; }
+.ds-need + .ds-need { margin-top: 20px; }
+.ds-need dt { font-weight: 500; }
+.ds-need dd { font-weight: 600; font-size: 17px; }
+.ds-need .ds-need__bar { grid-column: 1 / -1; display: flex; gap: 2px; height: 14px; margin: 6px 0; }
+.ds-need__bar i { min-width: 3px; border-radius: 4px; }
+.ds-need__bar .is-have { background: #ffffff; }
+.ds-need__bar .is-sell { background: #7da0f5; }
+.ds-need__bar .is-safe { background: #f3c35f; }
+.ds-need .ds-need__note { text-wrap: balance; grid-column: 1 / -1; font-size: 13px; font-weight: 400; color: var(--ds-panel-ink2); }
+.ds-key .ds-key__rop { height: 0; border-top: 2px dashed var(--ds-warn); border-radius: 0; }
+.ds-key .ds-key__safety { height: 0; border-top: 2px dotted var(--ds-ink2); border-radius: 0; }
+.ds-key .ds-key__plan { height: 0; border-top: 2px dashed var(--ds-past); border-radius: 0; }
+.ds-key .ds-key__gap { height: 12px; background: var(--ds-risk-soft); border: 1px solid var(--ds-risk); }
+.ds-duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.ds-duo .ds-note { margin-top: 4px; }
+
+.ds-rank { margin: 12px -12px 0; list-style: none; }
+.ds-rank button { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; width: 100%; padding: 12px; font: 500 15px/1.4 var(--ds-font); text-align: left; color: var(--ds-ink); background: none; border: 0; border-radius: 10px; cursor: pointer; transition: background-color .15s ease; }
+.ds-rank button:hover, .ds-rank .is-on { background: var(--ds-bg); }
+.ds-rank strong { font-weight: 600; }
+.ds-rank__bar { grid-column: 1 / -1; height: 8px; border-radius: 99px; background: var(--ds-line); overflow: hidden; }
+.ds-rank__bar i { display: block; height: 100%; border-radius: 99px; background: var(--ds-cover); }
+.ds-rank .is-on .ds-rank__bar i { background: var(--ds-accent); }
+
+.ds-share { display: flex; gap: 2px; height: 16px; margin-top: 16px; }
+.ds-share i { flex-basis: 0; border-radius: 4px; }
+.ds-share .is-a, .ds-sharekey .is-a { background: var(--ds-accent); }
+.ds-share .is-b, .ds-sharekey .is-b { background: var(--ds-past); }
+.ds-share .is-c, .ds-sharekey .is-c { background: var(--ds-control); opacity: .5; }
+.ds-sharekey { display: grid; gap: 4px; margin: 12px 0; font-size: 14px; color: var(--ds-ink2); list-style: none; }
+.ds-sharekey i { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 3px; }
+.ds-sharekey strong { display: inline-block; min-width: 16px; font-weight: 600; color: var(--ds-ink); }
+.ds-sharekey .is-on { color: var(--ds-ink); font-weight: 500; }
+.ds-duo .ds-scroll { position: relative; max-height: 212px; }
+.ds-table .is-on td { background: var(--ds-accent-soft); }
+
+/* What-if */
+.ds-cases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 24px; }
+.ds-cases .ds-btn { flex-direction: column; align-items: flex-start; gap: 0; padding: 10px 16px; border-radius: 12px; white-space: normal; text-align: left; }
+.ds-cases small { font-size: 13px; font-weight: 400; color: var(--ds-ink2); }
+.ds-cases [aria-pressed="true"] { color: var(--ds-accent); background: var(--ds-accent-soft); border-color: var(--ds-accent); }
+.ds-lab { display: grid; grid-template: "levers result" auto "levers chart" 1fr / 372px minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+.ds-lab > * { min-width: 0; }
+.ds-lab__levers { grid-area: levers; }
+.ds-lab__result { grid-area: result; }
+.ds-lab__chart { grid-area: chart; display: flex; flex-direction: column; }
+.ds-lab__chart .ds-chart { flex: 1 1 200px; min-height: 200px; height: 200px; }
+.ds-lab__bar { display: none; }
+.ds-lab__result .ds-decision__title { margin-top: 0; }
+.ds-lab__result .ds-decision__why { min-height: 3em; margin: 8px 0 16px; }
+/* The fixed height keeps the page still while a case is worked out */
+.ds-pairs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; min-height: 86px; padding-top: 16px; border-top: 1px solid var(--ds-line); }
+.ds-pairs dt { font-size: 14px; color: var(--ds-ink2); }
+.ds-pairs dd { font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -0.015em; }
+.ds-pairs .ds-pairs__was { font-size: 13px; line-height: 1.45; font-weight: 400; letter-spacing: 0; color: var(--ds-ink2); }
+.ds-compare td:first-child { font-weight: 500; }
+.ds-undernote { margin-top: 8px; max-width: 78ch; }
+
+.ds-levers { display: grid; gap: 16px; margin-top: 16px; }
+.ds-lever__head { display: flex; justify-content: space-between; gap: 12px; }
+.ds-lever label { font-weight: 500; }
+.ds-lever output { font-weight: 600; color: var(--ds-accent); }
+.ds-lever__row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-top: 4px; }
+.ds-lever .ds-note { margin-top: 4px; min-height: 2.9em; }
+
+/* The coloured part runs from "no change" to the chosen value */
+.ds-slider { --thumb: 22px; --a: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--from, 0)); --b: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--to, 0)); --track: linear-gradient(to right, var(--ds-line) var(--a), var(--ds-accent) var(--a), var(--ds-accent) var(--b), var(--ds-line) var(--b)); appearance: none; -webkit-appearance: none; width: 100%; height: 40px; margin: 0; background: var(--track) center / 100% 6px no-repeat; border-radius: 6px; cursor: pointer; touch-action: pan-y; }
+.ds-slider::-webkit-slider-runnable-track { height: 40px; background: none; }
+.ds-slider::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: var(--thumb); height: var(--thumb); margin-top: calc((40px - var(--thumb)) / 2); background: var(--ds-surface); border: 2px solid var(--ds-accent); border-radius: 50%; }
+.ds-slider::-moz-range-track { height: 6px; background: none; }
+.ds-slider::-moz-range-thumb { box-sizing: border-box; width: var(--thumb); height: var(--thumb); background: var(--ds-surface); border: 2px solid var(--ds-accent); border-radius: 50%; }
+.ds-slider:hover::-webkit-slider-thumb { background: var(--ds-accent-soft); }
+
+/* Side panel with details */
+.ds-drawer { position: fixed; inset: 0; z-index: 200; background: rgba(10, 16, 26, .5); opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s .2s; }
+.ds-drawer.open { opacity: 1; visibility: visible; transition: opacity .2s ease; }
+.ds-drawer__panel { position: absolute; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; width: 420px; max-width: 100%; background: var(--ds-surface); border-left: 1px solid var(--ds-line); transform: translateX(24px); transition: transform .2s ease; }
+.ds-drawer.open .ds-drawer__panel { transform: none; }
+.ds-drawer__head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 16px 16px 24px; border-bottom: 1px solid var(--ds-line); }
+.ds-drawer__body { flex: 1; padding: 20px 24px 24px; overflow-y: auto; }
+.ds-drawer__body .ds-btn { width: 100%; margin-top: 20px; }
+.ds-metrics { margin-top: 8px; }
+.ds-metrics th { padding: 12px 12px 12px 0; font-size: 15px; font-weight: 400; vertical-align: top; }
+.ds-metrics td { padding: 12px 0; vertical-align: top; white-space: nowrap; }
+.ds-metrics tr:last-child th { border-bottom: 0; }
+
 /* 8. Tablet: the menu moves to the bottom of the screen */
 @media (max-width: 900px) {
   .ds-header { position: static; }
@@ -277,6 +371,16 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
   .ds-hero { gap: 24px 32px; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); padding: 24px; }
   .ds-hero .ds-h1 { font-size: 32px; }
   .ds-ink > .ds-btn { width: auto; }
+  .ds-hero--stock { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ds-hero--stock .ds-h1 { font-size: 28px; }
+
+  /* What-if: result first, then two columns of sliders, then the chart. A thin bar keeps the result in view. */
+  .ds-lab { grid-template: "result" "levers" "chart" / minmax(0, 1fr); }
+  .ds-levers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 32px; }
+  .ds-lab__result .ds-decision__why { min-height: 0; }
+  .ds-lab__chart .ds-chart { flex: none; height: 300px; }
+  .ds-lab__bar { position: fixed; top: 0; left: 0; right: 0; z-index: 45; display: flex; justify-content: space-between; gap: 12px; padding: 12px 24px; color: #ffffff; background: var(--ds-panel); border-bottom: 1px solid var(--ds-panel-line); }
+  .ds-lab__bar strong { font-weight: 600; }
 }
 
 /* Small tablet: one column less, so names and dates stay on one line */
@@ -317,6 +421,27 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
   .ds-only-phone { display: inline; }
   .ds-only-wide { display: none; }
 
+  .ds-hero--stock { grid-template-columns: minmax(0, 1fr); }
+  .ds-actions { margin-top: 20px; }
+  .ds-hero .ds-actions { flex-wrap: nowrap; }
+  .ds-hero .ds-actions .ds-btn { flex: 1 1 auto; width: auto; min-height: 44px; padding: 8px 10px; font-size: 14px; }
+  .ds-duo { grid-template-columns: minmax(0, 1fr); }
+  .ds-cases { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 20px; }
+  .ds-cases .ds-btn { padding: 10px 12px; }
+  .ds-pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; min-height: 168px; }
+  .ds-levers { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .ds-lever .ds-note { min-height: 0; }
+  .ds-lever .ds-btn--icon { width: 44px; min-height: 44px; }
+  .ds-slider { --thumb: 26px; }
+  .ds-lab__bar { padding: 12px 16px; }
+  .ds-compare td, .ds-compare th { padding-left: 0; }
+  .ds-compare td:last-child, .ds-compare th:last-child { padding-right: 0; }
+
+  /* The side panel becomes a sheet that rises from the bottom */
+  .ds-drawer__panel { top: auto; width: 100%; max-height: 86vh; border-left: 0; border-radius: 16px 16px 0 0; transform: translateY(24px); }
+  .ds-drawer__head { padding: 12px 12px 12px 16px; }
+  .ds-drawer__body { padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
+
   .ds-tablebox { padding: 4px 16px; }
   .ds-ovtable, .ds-ovtable tbody { display: block; }
   .ds-ovtable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -335,11 +460,8 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
   .ds *, .ds *::before, .ds *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
-/* 10. Closed pop-ups sit just off screen, so their shadow must not show. "inert" in the HTML keeps the Tab key out. */
-.ds .detail-drawer:not(.open),
+/* 10. The closed chat sits just off screen, so its shadow must not show. "inert" in the HTML keeps the Tab key out. */
 .ds .ai-chat-panel:not(.open) { box-shadow: none; }
-/* Without this the drawer is still hidden when it opens, and keyboard focus cannot move into it */
-.ds .detail-drawer-overlay.open { transition: opacity .3s ease; }
 
 #filterBar[hidden] + .ds-datanote { padding-top: 16px; }
 .ds-days b { transform-origin: bottom; animation: ds-grow .5s cubic-bezier(.2, .7, .2, 1) backwards; }

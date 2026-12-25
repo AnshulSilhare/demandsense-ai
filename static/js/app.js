@@ -137,7 +137,8 @@
     setupNav();
     setupFilters();
     setupForecastScreen();
-    setupModal();
+    setupStockScreen();
+    setupWhatIf();
     syncControls();
 
     try {
@@ -352,6 +353,8 @@
   const DATASET_KEY = 'ds-dataset';
 
   // The server keeps an uploaded file for 30 minutes, so remember it for the same time
+  const FILE_MS = 30 * 60 * 1000 + 2000;
+
   function restoreDataset() {
     try {
       const d = JSON.parse(localStorage.getItem(DATASET_KEY));
@@ -389,13 +392,17 @@
     const missing = ['date', 'sku_id', 'units_sold'].filter(c => !head.includes(c));
     if (missing.length) return { error: `This file has no column called ${missing.join(', ')}. The first row must hold the column names.` };
 
-    const iDate = head.indexOf('date'), iSku = head.indexOf('sku_id');
+    const iDate = head.indexOf('date'), iSku = head.indexOf('sku_id'), iUnits = head.indexOf('units_sold');
     const daysPerCode = {};
-    lines.slice(1).forEach(l => {
+    let wrong = '';
+    lines.slice(1).forEach((l, n) => {
       const c = cells(l);
+      if (!wrong && !/^\d{4}-\d{1,2}-\d{1,2}/.test(c[iDate] || '')) wrong = `Row ${n + 2} has the date "${(c[iDate] || '').slice(0, 20)}". Write every date like 2025-12-31.`;
+      if (!wrong && (!c[iUnits] || !Number.isFinite(+c[iUnits]))) wrong = `Row ${n + 2} has "${(c[iUnits] || '').slice(0, 20)}" in units_sold. It must be a number.`;
       const code = (c[iSku] || '').replace(/-/g, '').toUpperCase();
       if (code) (daysPerCode[code] ??= new Set()).add(c[iDate]);
     });
+    if (wrong) return { error: wrong };
     const known = (state.config?.products || []).map(p => p.sku_id).filter(id => daysPerCode[id]);
     if (!known.length) return { error: 'None of the product codes match. Use codes SKU001 to SKU020 in the sku_id column.' };
     const skus = known.filter(id => daysPerCode[id].size >= 90);
@@ -407,6 +414,11 @@
   async function uploadFile(file) {
     if (!state.config) return;
     if (!file.name.endsWith('.csv')) return uploadMessage('Please choose a file that ends in .csv.', true);
+    // The server keeps answering from the first file until it expires, so a second file would show the wrong numbers
+    if (state.dataset) {
+      const time = new Date(state.dataset.until).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+      return uploadMessage(`${state.dataset.name} is in use until ${time}. To use another file before then, open this page in a private window.`, true);
+    }
     uploadMessage('Checking the file');
     const check = checkCsv(await file.text());
     if (check.error) return uploadMessage(check.error, true);
@@ -419,14 +431,14 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return uploadMessage(typeof data.detail === 'string' ? data.detail : 'The server could not read this file.', true);
 
-      const until = Date.now() + 29 * 60 * 1000;
+      const until = Date.now() + FILE_MS;
       state.dataset = { id: `file-${Date.now()}`, name: file.name, skus: check.skus, range: data.date_range.split(' to ').map(fmt.fullDay).join(' to '), until };
       try { localStorage.setItem(DATASET_KEY, JSON.stringify(state.dataset)); } catch (e) { /* private mode */ }
       setTimeout(dropDataset, until - Date.now());
 
       state.sku = check.skus[0];
       state.skuPicked = true;
-      state.abcData = null;
+      state.abcData = state.regionalData = null;
       state.loadedKey = null;
       fillProducts();
       syncControls();
@@ -460,7 +472,7 @@
     }
 
     if (state.loadedKey === key) return drawActive();
-    if (state.activeTab === 'tab1') showForecastLoading();
+    if (SCREENS[state.activeTab]) showScreenLoading();
 
     const still = () => key === `${settingsKey()}|${state.sku}`;
     try {
@@ -468,18 +480,13 @@
       if (!still()) return;
       state.forecastData = data;
       state.loadedKey = key;
-      state.simData = {
-        base_trajectory: data.impact_data.inventory_trajectory,
-        sim_impact: data.impact_data,
-        eff_lt: state.leadTime,
-        eff_dem_scale: 1.0,
-      };
+      state.simData = null;
       drawActive();
     } catch (e) {
       if (!still()) return;
       console.warn('Forecast failed:', e);
       state.loadedKey = null;
-      if (state.activeTab === 'tab1') showForecastProblem();
+      if (SCREENS[state.activeTab]) showScreenProblem();
       else toast('The server gave no forecast for this product. Please try again.', true);
     }
   }
@@ -487,16 +494,8 @@
   function drawActive() {
     const tab = state.activeTab;
     if (tab === 'tab1') renderForecast();
-    if (tab === 'tab3') {
-      renderInventory();
-      if (state.abcData) Charts.abcTreemap('abcTreemap', state.abcData.table); else loadAbc();
-      if (state.regionalData) Charts.mapChart('mapChart', state.regionalData.regions); else loadRegional();
-    }
-    if (tab === 'tab4') {
-      renderSimSliders();
-      renderSimMetrics();
-      renderSimChart(false);
-    }
+    if (tab === 'tab3') renderStock();
+    if (tab === 'tab4') renderWhatIf();
     if (tab === 'tab5') renderTab5();
   }
 
@@ -513,23 +512,31 @@
     return state.forecastData?.sku_info?.name || products().find(p => p.sku_id === state.sku)?.name || state.sku;
   }
 
-  function showForecastLoading() {
+  // Forecast, Stock and What-if share the same loading and error messages
+  const SCREENS = { tab1: ['fc', 'the forecast'], tab3: ['st', 'stock'], tab4: ['wi', 'the what-if'] };
+
+  function showScreenLoading() {
+    const [id, what] = SCREENS[state.activeTab];
     const name = products().find(p => p.sku_id === state.sku)?.name || state.sku;
-    el('fcTitle').textContent = `Loading the forecast for ${name}`;
-    el('fcLead').textContent = state.dataset ? 'Five methods are being tested on your own file. This can take a minute or more.' : '';
-    el('fcProblem').hidden = true;
-    el('fcBody').hidden = true;
+    el(`${id}Title`).textContent = `Loading ${what} for ${name}`;
+    el(`${id}Lead`).textContent = state.dataset ? 'Five methods are being tested on your own file. This can take a minute or more.' : '';
+    el(`${id}Problem`).hidden = true;
+    el(`${id}Body`).hidden = true;
+    if (id === 'st') clearStockHero();
   }
 
-  function showForecastProblem() {
-    el('fcTitle').textContent = 'The forecast did not load';
-    el('fcLead').textContent = '';
-    el('fcBody').hidden = true;
-    el('fcProblem').hidden = false;
-    el('fcProblem').innerHTML = `<h2 class="ds-h2">No answer for this product</h2>
+  function showScreenProblem() {
+    const [id, what] = SCREENS[state.activeTab];
+    el(`${id}Title`).textContent = `${what[0].toUpperCase()}${what.slice(1)} did not load`;
+    el(`${id}Lead`).textContent = '';
+    el(`${id}Body`).hidden = true;
+    if (id === 'st') clearStockHero();
+    const box = el(`${id}Problem`);
+    box.hidden = false;
+    box.innerHTML = `<h2 class="ds-h2">No answer for this product</h2>
       <p>The free server sleeps when nobody is using it, and waking it can take about a minute. Wait a moment, then try again.</p>
-      <button type="button" class="ds-btn ds-btn--main" id="fcRetry">Try again</button>`;
-    el('fcRetry').addEventListener('click', loadForecast);
+      <button type="button" class="ds-btn ds-btn--main" data-retry>Try again</button>`;
+    box.querySelector('[data-retry]').addEventListener('click', loadForecast);
   }
 
   // Turns the API's stock numbers into one decision in plain words
@@ -736,166 +743,434 @@
     });
   }
 
-  // ═══ TAB 3: INVENTORY ═══
-  function renderInventory() {
+  // ═══ STOCK SCREEN ═══
+  const plural = (n, one, many) => `${fmt.num(n)} ${n === 1 ? one : many}`;
+  // Keeps "8 Jan" on one line in a heading
+  const joinDates = s => s.replace(new RegExp(`(\\d) (${MONTHS.join('|')})\\b`, 'g'), '$1\u00a0$2');
+  const outDay = i => (i.inventory_trajectory || []).find(d => d.projected_stock <= 0)?.date || null;
+
+  function clearStockHero() {
+    el('stActions').hidden = true;
+    el('stNeeds').innerHTML = '';
+    el('stFigs').innerHTML = '';
+  }
+
+  function renderStock() {
     const d = state.forecastData;
-    if (!d?.impact_data) return;
-    const traj = d.impact_data.inventory_trajectory || [];
-    const ss = d.impact_data.safety_stock_units || 0;
-    const rop = d.impact_data.reorder_point_units || 0;
+    const i = d.impact_data;
+    const days = i.inventory_trajectory;
+    const name = unbroken(productName());
+    const place = state.region === 'ALL' ? '' : ` in ${regionName()}`;
+    const plan = decide(i);
+    const by = orderDate(i);
+    const order = i.recommended_po_qty_units;
 
-    Charts.inventoryChart('inventoryChart', traj, ss, rop);
+    el('stProblem').hidden = true;
+    el('stBody').hidden = false;
+    el('stTitle').textContent = joinDates(i.current_stock_units <= 0 ? `${name} is out of stock${place}`
+      : plan.out ? `${name} runs out on ${fmt.day(plan.out)}${place}`
+      : by ? `${name} lasts ${days.length} days${place}, but gets low from ${fmt.day(by)}`
+      : `${name} has enough stock${place} for the next ${days.length} days`);
+    el('stLead').textContent = `${plan.title}. ${plan.why}`;
+    el('stActions').hidden = false;
+    el('stOrderBtn').hidden = !(order > 0);
 
-    // Stockout annotation text
-    const soDay = traj.findIndex(d => d.projected_stock <= 0);
-    if (soDay >= 0) {
-      el('stockoutAnnotation').innerHTML = `⚠ <span style="color:var(--red)">STOCKOUT IN ${soDay + 1} DAYS (${traj[soDay].date})</span>`;
-    } else {
-      el('stockoutAnnotation').innerHTML = `✓ <span style="color:var(--green)">Stock covers full 30-day horizon</span>`;
+    renderNeeds(i);
+    el('stFigs').innerHTML = `
+      <div><dt>days of stock left</dt><dd>${i.days_of_supply}</dd></div>
+      <div><dt>units short in ${days.length} days</dt><dd>${fmt.num(i.stockout_risk_units)}</dd></div>
+      <div><dt>units suggested to order</dt><dd>${fmt.num(order)}</dd></div>`;
+
+    renderStockChart();
+    el('stDaily').innerHTML = `<table class="ds-table">
+      <thead><tr><th scope="col">Day</th><th scope="col" class="ds-num">Expected sales</th><th scope="col" class="ds-num">Stock left</th></tr></thead>
+      <tbody>${days.map((x, n) => `<tr><td>${fmt.day(x.date)}</td><td class="ds-num">${fmt.num(d.forecast_res.winning_forecast[n]?.predicted_units)}</td><td class="ds-num ds-strong">${fmt.num(x.projected_stock)}</td></tr>`).join('')}</tbody></table>`;
+
+    if (state.regionalData) renderRegions(); else loadRegions();
+    if (state.abcData) renderAbc(); else loadAbc();
+  }
+
+  // What is in stock beside what is needed. Every number is from the API or a difference of two of them.
+  function renderNeeds(i) {
+    const safety = i.safety_stock_units;
+    const waiting = i.reorder_point_units - safety;
+    const month = i.total_30d_forecast_units;
+    const most = Math.max(i.current_stock_units, i.reorder_point_units, month + safety, 1);
+    const w = n => `style="width:${n / most * 100}%"`;
+    const row = (label, total, bar, note) => `<div class="ds-need">
+      <dt>${label}</dt><dd>${fmt.num(total)}</dd>
+      <dd class="ds-need__bar" aria-hidden="true">${bar}</dd>
+      <dd class="ds-need__note">${note}</dd></div>`;
+    el('stNeeds').innerHTML = `<dl>
+      ${row('In stock now', i.current_stock_units, `<i class="is-have" ${w(i.current_stock_units)}></i>`, 'Assumed, because the data has no stock counts')}
+      ${row('Reorder point', i.reorder_point_units, `<i class="is-sell" ${w(waiting)}></i><i class="is-safe" ${w(safety)}></i>`,
+        `${fmt.num(waiting)} to sell while waiting ${plural(i.lead_time_days, 'day', 'days')}, plus ${fmt.num(safety)} safety stock`)}
+      ${row('Needed for 30 days', month + safety, `<i class="is-sell" ${w(month)}></i><i class="is-safe" ${w(safety)}></i>`,
+        `${fmt.num(month)} to sell, plus ${fmt.num(safety)} safety stock`)}
+    </dl>`;
+  }
+
+  function renderStockChart() {
+    const i = state.forecastData.impact_data;
+    const days = i.inventory_trajectory;
+    const out = outDay(i);
+    el('stGapKey').hidden = !out;
+    el('stockChart').setAttribute('aria-label', `Line chart of stock left each day. It starts at ${fmt.num(days[0].projected_stock)} units on ${fmt.day(days[0].date)} and ${out ? `reaches zero on ${fmt.day(out)}` : `ends at ${fmt.num(days[days.length - 1].projected_stock)} units on ${fmt.day(days[days.length - 1].date)}`}. The daily numbers are in the table below.`);
+    if (typeof echarts === 'undefined') {
+      el('stockChart').innerHTML = '<p class="ds-chart__msg">The chart could not load. The daily numbers are in the table below.</p>';
+      return;
     }
+    Charts.stockChart('stockChart', days, i.safety_stock_units, i.reorder_point_units, out);
+  }
+
+  async function loadRegions() {
+    const key = detailsKey;
+    el('stRegionNote').textContent = '';
+    el('stRegions').innerHTML = '<p class="ds-chart__msg">Loading</p>';
+    try {
+      const data = await API.get(`/api/regional-summary?sku=${state.sku}`);
+      if (key !== detailsKey) return;
+      state.regionalData = data;
+      renderRegions();
+    } catch (e) {
+      if (key !== detailsKey) return;
+      el('stRegions').innerHTML = '<p>The regions did not load. <button type="button" class="ds-link" data-retry>Try again</button></p>';
+      el('stRegions').querySelector('[data-retry]').addEventListener('click', loadRegions);
+    }
+  }
+
+  const regionRows = () => [...(state.regionalData?.regions || [])].sort((a, b) => b.total_units - a.total_units);
+
+  function renderRegions() {
+    const rows = regionRows();
+    if (!rows.length) {
+      el('stRegionNote').textContent = 'Your file has no region_id and revenue_inr columns, so sales cannot be split by region.';
+      el('stRegions').innerHTML = '';
+      return;
+    }
+    const total = rows.reduce((t, r) => t + r.total_units, 0);
+    const since = state.forecastData.chart_history?.[0]?.date;
+    el('stRegionNote').textContent = `Share of all units sold${since ? ` since ${fmt.fullDay(since)}` : ''}. Choose a region to see more.`;
+    el('stRegions').innerHTML = `<ul class="ds-rank">${rows.map(r => {
+      const share = r.total_units / total * 100;
+      return `<li><button type="button" data-region="${fmt.esc(r.region_id)}"${r.region_id === state.region ? ' class="is-on"' : ''}>
+        <span>${fmt.esc(r.region_name)}</span><strong>${share.toFixed(1)}%</strong>
+        <span class="ds-rank__bar" aria-hidden="true"><i style="width:${r.total_units / rows[0].total_units * 100}%"></i></span>
+      </button></li>`;
+    }).join('')}</ul>`;
+  }
+
+  const rupees = n => n >= 1e7 ? `₹${(n / 1e7).toFixed(2)} crore` : n >= 1e5 ? `₹${(n / 1e5).toFixed(2)} lakh` : `₹${fmt.num(n)}`;
+
+  function openRegion(id) {
+    const rows = regionRows();
+    const r = rows.find(x => x.region_id === id);
+    const sum = k => rows.reduce((t, x) => t + x[k], 0);
+    const here = state.region === id;
+    DetailDrawer.open(r.region_name, `<p class="ds-note">Past sales of ${fmt.esc(productName())}.</p>`
+      + DetailDrawer.buildMetricTable([
+        { label: 'Units sold', value: fmt.num(r.total_units) },
+        { label: 'Share of units', value: `${(r.total_units / sum('total_units') * 100).toFixed(1)}%` },
+        { label: 'Sales value', value: rupees(r.total_revenue) },
+        { label: 'Share of sales value', value: `${(r.total_revenue / sum('total_revenue') * 100).toFixed(1)}%` },
+      ]) + `<button type="button" class="ds-btn ds-btn--main" id="drawerDo">${here ? 'Back to All India' : 'See stock for this region'}</button>`);
+    el('drawerDo').addEventListener('click', () => {
+      DetailDrawer.close();
+      state.region = here ? 'ALL' : id;
+      syncControls();
+      refresh();
+      el('stTitle').focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    });
   }
 
   async function loadAbc() {
-    showLoading('abcTreemap');
+    const id = state.dataset?.id;
+    el('stAbcTitle').textContent = 'How much this product matters';
+    el('stAbcNote').textContent = '';
+    el('stAbc').innerHTML = '<p class="ds-chart__msg">Loading</p>';
     try {
-      state.abcData = await API.get('/api/abc-classification');
-      Charts.abcTreemap('abcTreemap', state.abcData.table);
-      renderAbcTable();
+      const data = await API.get('/api/abc-classification');
+      if (id !== state.dataset?.id) return;
+      state.abcData = data;
+      if (state.forecastData) renderAbc();
     } catch (e) {
-      el('abcTreemap').innerHTML = '<div style="color:var(--text3);padding:20px">ABC data unavailable</div>';
+      if (id !== state.dataset?.id) return;
+      if (state.dataset) {
+        el('stAbcNote').textContent = 'Products are ranked by sales value, which needs the columns sku_name and revenue_inr. Your file may not have them.';
+        el('stAbc').innerHTML = '';
+        return;
+      }
+      el('stAbc').innerHTML = '<p>The ranking did not load. <button type="button" class="ds-link" data-retry>Try again</button></p>';
+      el('stAbc').querySelector('[data-retry]').addEventListener('click', loadAbc);
     }
   }
 
-  function renderAbcTable() {
-    if (!state.abcData?.table) return;
-    const rows = state.abcData.table.map(r => {
-      const cls = (r.abc_class || '').toUpperCase();
-      const isSel = r.sku_id === state.sku;
-      let trClass = '';
-      if (isSel) trClass = 'selected-sku';
-      else if (cls === 'A') trClass = 'abc-a';
-      else if (cls === 'B') trClass = 'abc-b';
-      else if (cls === 'C') trClass = 'abc-c';
+  function renderAbc() {
+    const table = state.abcData.table;
+    const total = table.reduce((t, r) => t + r.revenue_inr, 0);
+    const at = table.findIndex(r => r.sku_id === state.sku);
+    const mine = table[at];
+    const groups = ['A', 'B', 'C'].map(id => {
+      const items = table.filter(r => r.abc_class === id);
+      return { id, items, share: items.reduce((t, r) => t + r.revenue_inr, 0) / total * 100 };
+    }).filter(g => g.items.length);
 
-      return `<tr class="${trClass}">
-        <td>${r.sku_id || ''}</td>
-        <td>${r.sku_name || ''}</td>
-        <td>₹${(r.revenue_inr || 0).toLocaleString()}</td>
-        <td>${(r.cum_pct || 0).toFixed(1)}%</td>
-        <td><span class="badge ${cls === 'A' ? 'critical' : cls === 'B' ? 'warning' : 'healthy'}">${cls}</span></td>
-      </tr>`;
-    }).join('');
-
-    el('abcTable').innerHTML = `<table class="data-table">
-      <thead><tr><th>SKU ID</th><th>Name</th><th>Revenue</th><th>Cum %</th><th>Class</th></tr></thead>
-      <tbody>${rows}</tbody>
-    </table>`;
+    const position = ['highest', 'second highest', 'third highest'][at] || `number ${at + 1}`;
+    el('stAbcTitle').textContent = mine ? `This is ${mine.abc_class === 'A' ? 'an A' : `a ${mine.abc_class}`} product` : 'How much this product matters';
+    el('stAbcNote').textContent = mine
+      ? `It is ${position} of ${table.length} products by past sales value, All India. Choose a product to see more.`
+      : 'Products ranked by past sales value, All India.';
+    el('stAbc').innerHTML = `
+      <div class="ds-share" aria-hidden="true">${groups.map(g => `<i class="is-${g.id.toLowerCase()}" style="flex-grow:${g.share}"></i>`).join('')}</div>
+      <ul class="ds-sharekey">${groups.map(g => `<li${mine?.abc_class === g.id ? ' class="is-on"' : ''}><i class="is-${g.id.toLowerCase()}"></i><strong>${g.id}</strong> ${plural(g.items.length, 'product', 'products')}, ${g.share.toFixed(1)}% of sales value</li>`).join('')}</ul>
+      <div class="ds-scroll" tabindex="0" role="region" aria-label="All products by sales value"><table class="ds-table">
+        <thead><tr><th scope="col">Product</th><th scope="col">Group</th><th scope="col" class="ds-num">Share</th></tr></thead>
+        <tbody>${table.map(r => `<tr${r === mine ? ' class="is-on"' : ''}><td><button type="button" class="ds-link" data-abc="${fmt.esc(r.sku_id)}">${fmt.esc(r.sku_name)}</button></td><td>${fmt.esc(r.abc_class)}</td><td class="ds-num">${(r.revenue_inr / total * 100).toFixed(1)}%</td></tr>`).join('')}</tbody>
+      </table></div>`;
+    // Start the list at this product, without moving the page
+    const row = el('stAbc').querySelector('tr.is-on');
+    if (row) el('stAbc').querySelector('.ds-scroll').scrollTop = Math.max(0, (row.previousElementSibling || row).offsetTop - 45);
   }
 
-  async function loadRegional() {
-    showLoading('mapChart');
-    try {
-      state.regionalData = await API.get(`/api/regional-summary?sku=${state.sku}`);
-      Charts.mapChart('mapChart', state.regionalData.regions);
-    } catch (e) {
-      el('mapChart').innerHTML = '<div style="color:var(--text3);padding:20px">Regional data unavailable</div>';
-    }
-    // Also render inventory chart
-    renderInventory();
+  function openAbc(sku) {
+    const table = state.abcData.table;
+    const at = table.findIndex(r => r.sku_id === sku);
+    const r = table[at];
+    const total = table.reduce((t, x) => t + x.revenue_inr, 0);
+    const canOpen = sku !== state.sku && products().some(p => p.sku_id === sku);
+    DetailDrawer.open(r.sku_name, `<p class="ds-note">Past sales, All India.</p>`
+      + DetailDrawer.buildMetricTable([
+        { label: 'Product code', value: fmt.esc(r.sku_id) },
+        { label: 'Rank by sales value', value: `${at + 1} of ${table.length}` },
+        { label: 'Sales value', value: rupees(r.revenue_inr) },
+        { label: 'Share of sales value', value: `${(r.revenue_inr / total * 100).toFixed(1)}%` },
+        { label: 'Share up to and including this product', value: `${r.cum_pct.toFixed(1)}%` },
+        { label: 'Group', value: fmt.esc(r.abc_class) },
+      ]) + (canOpen ? '<button type="button" class="ds-btn ds-btn--main" id="drawerDo">See stock for this product</button>' : ''));
+    el('drawerDo')?.addEventListener('click', () => {
+      DetailDrawer.close();
+      openProduct(sku);
+      el('stTitle').focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    });
   }
 
-  // ═══ TAB 4: WHAT-IF SIMULATOR ═══
-  const PRESETS = {
-    monsoon: { simLt: 10, simDem: -20, simPrc: 0, simElast: -12, simPromo: 0 },
-    diwali:  { simLt: 3,  simDem: 80,  simPrc: 10, simElast: -8,  simPromo: 40 },
-    pricewar:{ simLt: 0,  simDem: 0,   simPrc: -25,simElast: -20, simPromo: 0 },
-    reset:   { simLt: 0,  simDem: 0,   simPrc: 0,  simElast: -12, simPromo: 0 },
+  function setupStockScreen() {
+    el('stOrderBtn').addEventListener('click', () => switchTab('tab5'));
+    el('stWhatIfBtn').addEventListener('click', () => switchTab('tab4'));
+    el('stRegions').addEventListener('click', e => {
+      const btn = e.target.closest('[data-region]');
+      if (btn) openRegion(btn.dataset.region);
+    });
+    el('stAbc').addEventListener('click', e => {
+      const btn = e.target.closest('[data-abc]');
+      if (btn) openAbc(btn.dataset.abc);
+    });
+  }
+
+  // ═══ WHAT-IF SCREEN ═══
+  // Slider values: extra days, then percentages. Price sensitivity is stored times ten (-12 means -1.2).
+  const NO_CHANGE = { simDem: 0, simLt: 0, simPrc: 0, simElast: -12, simPromo: 0 };
+  const CASES = {
+    none:     NO_CHANGE,
+    monsoon:  { simDem: -20, simLt: 10, simPrc: 0,   simElast: -12, simPromo: 0 },
+    diwali:   { simDem: 80,  simLt: 3,  simPrc: 10,  simElast: -8,  simPromo: 40 },
+    pricecut: { simDem: 0,   simLt: 0,  simPrc: -25, simElast: -20, simPromo: 0 },
   };
+  const LEVERS = Object.keys(NO_CHANGE);
+  const signed = (n, unit = '%') => n === 0 ? 'No change' : `${n > 0 ? '+' : '\u2212'}${Math.abs(n)}${unit}`;
 
-  let simReady = false;
+  const levers = () => Object.fromEntries(LEVERS.map(id => [id, +el(id).value]));
+  // Sensitivity does nothing on its own, so it does not count as a change
+  const isCurrentPlan = v => !v.simDem && !v.simLt && !v.simPrc && !v.simPromo;
 
-  function renderSimSliders() {
-    updateSimLabels();
-    if (simReady) return;   // attach the handlers only once
-    simReady = true;
-
-    ['simLt', 'simDem', 'simPrc', 'simElast', 'simPromo'].forEach(id => {
-      const slider = el(id);
-      slider.addEventListener('input', () => updateSimLabels());
-      slider.addEventListener('change', debounce(runSimulation, 500));
+  function showLevers() {
+    const v = levers();
+    const sens = Math.abs(v.simElast) / 10;
+    const text = {
+      simDem: signed(v.simDem),
+      simLt: v.simLt ? `+${plural(v.simLt, 'day', 'days')}` : 'No change',
+      simPrc: signed(v.simPrc),
+      simElast: sens ? `\u2212${sens.toFixed(1)}` : '0.0',
+      simPromo: signed(v.simPromo),
+    };
+    LEVERS.forEach(id => {
+      const box = el(id);
+      const at = n => (n - box.min) / (box.max - box.min);
+      el(`${id}Val`).textContent = text[id];
+      box.setAttribute('aria-valuetext', text[id]);
+      box.style.setProperty('--from', Math.min(at(v[id]), at(NO_CHANGE[id])));
+      box.style.setProperty('--to', Math.max(at(v[id]), at(NO_CHANGE[id])));
+      box.parentElement.querySelector('[data-by^="-"]').disabled = v[id] <= +box.min;
+      box.parentElement.querySelector('[data-by]:not([data-by^="-"])').disabled = v[id] >= +box.max;
     });
-
-    // Preset buttons
-    $$('.preset-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const p = PRESETS[btn.dataset.preset];
-        if (!p) return;
-        $$('.preset-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        el('simLt').value = p.simLt;
-        el('simDem').value = p.simDem;
-        el('simPrc').value = p.simPrc;
-        el('simElast').value = p.simElast;
-        el('simPromo').value = p.simPromo;
-        updateSimLabels();
-        runSimulation();
-      });
-    });
+    el('simElastNote').textContent = (sens ? `A price cut of 10% lifts demand by ${+(sens * 10).toFixed(0)}%.` : 'Price does not affect demand.')
+      + (v.simPrc ? '' : ' Only used when the price changes.');
+    const pressed = Object.keys(CASES).find(c => c === 'none' ? isCurrentPlan(v) : LEVERS.every(id => CASES[c][id] === v[id]));
+    $$('#wiCases [data-case]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.case === pressed)));
   }
 
-  function updateSimLabels() {
-    el('simLtVal').textContent = `${el('simLt').value > 0 ? '+' : ''}${el('simLt').value} days`;
-    el('simDemVal').textContent = `${el('simDem').value > 0 ? '+' : ''}${el('simDem').value}%`;
-    el('simPrcVal').textContent = `${el('simPrc').value > 0 ? '+' : ''}${el('simPrc').value}%`;
-    el('simElastVal').textContent = (parseInt(el('simElast').value) / 10).toFixed(1);
-    el('simPromoVal').textContent = `${el('simPromo').value}%`;
+  function setLevers(values) {
+    LEVERS.forEach(id => { el(id).value = values[id]; });
+    showLevers();
+    runCase();
   }
 
-  async function runSimulation() {
+  let caseRun = 0;
+
+  async function runCase() {
+    const mine = ++caseRun;
+    const v = levers();
+    const key = state.loadedKey;
+    if (!key) return;
+    if (isCurrentPlan(v)) {
+      state.simData = null;
+      return drawCase();
+    }
+    const slow = setTimeout(() => { if (mine === caseRun) showWorking(); }, 350);
     try {
-      const body = {
+      const data = await API.post('/api/simulate', {
         sku: state.sku, region: state.region,
         lead_time: state.leadTime, service_level: state.serviceLevel, stock: state.stock,
-        sim_lt_add: parseInt(el('simLt').value),
-        sim_demand_mult: parseInt(el('simDem').value),
-        sim_price_mult: parseInt(el('simPrc').value),
-        sim_elasticity: parseInt(el('simElast').value) / 10,
-        sim_promo: parseInt(el('simPromo').value),
-      };
-
-      state.simData = await API.post('/api/simulate', body);
-      renderSimChart(true);
-      renderSimMetrics();
+        sim_lt_add: v.simLt, sim_demand_mult: v.simDem, sim_price_mult: v.simPrc,
+        sim_elasticity: v.simElast / 10, sim_promo: v.simPromo,
+      });
+      if (mine !== caseRun || key !== state.loadedKey) return;   // a newer change is on its way
+      state.simData = data;
+      drawCase();
     } catch (e) {
-      toast('Simulation error: ' + e.message, true);
+      if (mine !== caseRun) return;
+      el('wiHeadline').textContent = 'This case did not load';
+      el('wiWhy').innerHTML = 'The server did not answer. <button type="button" class="ds-link" data-retry>Try again</button>';
+      el('wiWhy').querySelector('[data-retry]').addEventListener('click', runCase);
+      el('wiPairs').innerHTML = '';
+      el('wiTable').hidden = true;
+      ChartTheme.dispose('caseChart');
+      el('caseChart').innerHTML = '<p class="ds-chart__msg">No answer yet</p>';
+      el('wiBar').textContent = 'This case did not load';
+      el('wiStatus').textContent = 'This case did not load';
+    } finally {
+      clearTimeout(slow);
     }
   }
 
-  function renderSimChart(merge = false) {
-    const d = state.simData;
-    if (!d) return;
-    const baseTraj = d.base_trajectory || [];
-    const simTraj = d.sim_impact?.inventory_trajectory || [];
-    const baseSS = state.forecastData?.impact_data?.safety_stock_units || 0;
-    const simSS = d.sim_impact?.safety_stock_units || 0;
-    const simRop = d.sim_impact?.reorder_point_units || 0;
-
-    Charts.simChart('simChart', baseTraj, simTraj, baseSS, simSS, simRop, merge);
+  function renderWhatIf() {
+    el('wiProblem').hidden = true;
+    el('wiBody').hidden = false;
+    el('wiTitle').textContent = `What if things change for ${unbroken(productName())}?`;
+    el('wiLead').textContent = `Pick a case or move a slider. The result is compared with the current plan${state.region === 'ALL' ? '' : ` for ${regionName()}`}.`;
+    showLevers();
+    if (state.simData || isCurrentPlan(levers())) return drawCase();
+    runCase();   // the product or an assumption changed while a case was set
   }
 
-  function renderSimMetrics() {
-    const d = state.simData;
-    const base = state.forecastData?.impact_data;
-    if (!d?.sim_impact || !base) return;
+  // Never leave an old result beside new slider values
+  function showWorking() {
+    el('wiHeadline').textContent = 'Working out this case';
+    el('wiWhy').textContent = '';
+    el('wiPairs').innerHTML = '';
+    el('wiBar').textContent = 'Working out this case';
+  }
 
-    const s = d.sim_impact;
-    if (el('simMetricLt')) el('simMetricLt').textContent = `${d.eff_lt} Days`;
-    if (el('simMetricSs')) el('simMetricSs').textContent = `${(s.safety_stock_units || 0).toLocaleString()} Units`;
-    if (el('simMetricRop')) el('simMetricRop').textContent = `${(s.reorder_point_units || 0).toLocaleString()} Units`;
-    const rarLakhs = ((s.revenue_at_risk_inr || 0) / 100000);
-    if (el('simMetricRar')) el('simMetricRar').textContent = `₹${rarLakhs >= 0.01 ? rarLakhs.toFixed(2) : '0.00'} Lakhs`;
-    if (el('simMetricPo')) el('simMetricPo').textContent = `${(s.recommended_po_qty_units || 0).toLocaleString()} Units`;
-    if (el('simMetricScale')) el('simMetricScale').textContent = `${d.eff_dem_scale?.toFixed(2)}× Multiplier`;
+  function caseHeadline(now, plan, days) {
+    const a = outDay(plan), b = outDay(now);
+    if (now.current_stock_units <= 0) return 'There is no stock to sell';
+    if (!b) return a ? `Stock now lasts all ${days} days` : `Stock still lasts all ${days} days`;
+    if (!a) return `Stock runs out on ${fmt.day(b)} instead of lasting ${days} days`;
+    const gap = daysBetween(b, a);
+    if (!gap) return `Stock still runs out on ${fmt.day(b)}`;
+    return `Stock runs out on ${fmt.day(b)}, ${plural(Math.abs(gap), 'day', 'days')} ${gap > 0 ? 'earlier' : 'later'}`;
+  }
+
+  function drawCase() {
+    const plan = state.forecastData.impact_data;
+    const sim = state.simData;
+    const now = sim ? sim.sim_impact : plan;
+    const days = plan.inventory_trajectory;
+    const same = !sim;
+    const date = iso => iso ? fmt.day(iso) : 'Not in 30 days';
+    const orderBy = i => i.recommended_po_qty_units > 0 ? date(orderDate(i)) : 'Not needed';
+    const price = state.forecastData.sku_info?.base_price;
+
+    const headline = same
+      ? (plan.current_stock_units <= 0 ? 'There is no stock to sell' : outDay(plan) ? `In the current plan, stock runs out on ${fmt.day(outDay(plan))}` : `In the current plan, stock lasts all ${days.length} days`)
+      : caseHeadline(now, plan, days.length);
+    el('wiHeadline').textContent = joinDates(headline);
+    el('wiWhy').textContent = `${decide(now).title}. ${decide(now).why}`;
+
+    const pair = (label, was, is) => `<div><dt>${label}</dt><dd>${is}</dd>${same ? '' : `<dd class="ds-pairs__was">${was === is ? 'No change' : `was ${was}`}</dd>`}</div>`;
+    el('wiPairs').innerHTML = pair('Runs out', date(outDay(plan)), date(outDay(now)))
+      + pair('Units short', fmt.num(plan.stockout_risk_units), fmt.num(now.stockout_risk_units))
+      + pair('Order', fmt.num(plan.recommended_po_qty_units), fmt.num(now.recommended_po_qty_units))
+      + pair('Order by', orderBy(plan), orderBy(now));
+    el('wiBar').innerHTML = `<strong>${outDay(now) ? `Runs out ${fmt.day(outDay(now))}` : `Lasts ${days.length} days`}</strong><span>Order ${fmt.num(now.recommended_po_qty_units)}</span>`;
+
+    // Every measure, side by side
+    const number = (label, a, b) => {
+      const diff = Math.round(b) - Math.round(a);
+      return [label, fmt.num(a), fmt.num(b), diff ? `${diff > 0 ? '+' : '\u2212'}${fmt.num(Math.abs(diff))}` : 'No change'];
+    };
+    const days1 = (a, b) => { const x = +(b - a).toFixed(1); return x ? signed(x, '') : 'No change'; };
+    const nDays = n => `${n} ${n === 1 ? 'day' : 'days'}`;
+    const rows = [
+      number('Demand in 30 days', plan.total_30d_forecast_units, now.total_30d_forecast_units),
+      ['Delivery time', nDays(plan.lead_time_days), nDays(now.lead_time_days), signed(now.lead_time_days - plan.lead_time_days, '')],
+      ['Stock lasts', nDays(plan.days_of_supply), nDays(now.days_of_supply), days1(plan.days_of_supply, now.days_of_supply)],
+      number('Safety stock', plan.safety_stock_units, now.safety_stock_units),
+      number('Reorder point', plan.reorder_point_units, now.reorder_point_units),
+      number('Units short', plan.stockout_risk_units, now.stockout_risk_units),
+      number('Suggested order', plan.recommended_po_qty_units, now.recommended_po_qty_units),
+    ];
+    if (price) rows.push(['Selling price', `₹${price}`, `₹${sim ? sim.eff_price : price}`, sim && sim.eff_price !== price ? `${sim.eff_price > price ? '+' : '\u2212'}₹${+Math.abs(sim.eff_price - price).toFixed(2)}` : 'No change']);
+    rows.push(['Sales value at risk', rupees(plan.revenue_at_risk_inr), rupees(now.revenue_at_risk_inr), '']);
+    el('wiTable').hidden = same;
+    el('wiTable').nextElementSibling.hidden = same;
+    el('wiTable').innerHTML = `<table class="ds-table ds-compare">
+      <thead><tr><th scope="col">In units, unless marked</th><th scope="col" class="ds-num">Current plan</th><th scope="col" class="ds-num">This case</th><th scope="col" class="ds-num ds-only-wide">Change</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${r[0]}</td><td class="ds-num">${r[1]}</td><td class="ds-num ds-strong">${r[2]}</td><td class="ds-num ds-only-wide">${r[3]}</td></tr>`).join('')}</tbody></table>`;
+
+    drawCaseChart(plan, now, same);
+    el('wiStatus').textContent = same ? '' : `${headline}. ${decide(now).title}.`;
+  }
+
+  function drawCaseChart(plan, now, same) {
+    el('wiCaseKey').hidden = same;
+    el('wiPlanKey').className = same ? 'ds-key__forecast' : 'ds-key__plan';
+    el('caseChart').setAttribute('aria-label', `Line chart of stock left each day. In the current plan, stock ${outDay(plan) ? `runs out on ${fmt.day(outDay(plan))}` : 'lasts 30 days'}.${same ? '' : ` In this case, it ${outDay(now) ? `runs out on ${fmt.day(outDay(now))}` : 'lasts 30 days'}.`}`);
+    if (typeof echarts === 'undefined') {
+      el('caseChart').innerHTML = '<p class="ds-chart__msg">The chart could not load. The numbers are shown above.</p>';
+      return;
+    }
+    Charts.simChart('caseChart', plan.inventory_trajectory, same ? null : now.inventory_trajectory);
+  }
+
+  function setupWhatIf() {
+    // On small screens a thin bar keeps the result in view once the panel has scrolled away
+    if ('IntersectionObserver' in window) {
+      const seen = new Map();
+      const watch = new IntersectionObserver(list => {
+        list.forEach(x => seen.set(x.target, x.isIntersecting));
+        el('wiBar').hidden = !(seen.get(document.querySelector('.ds-lab__levers')) && !seen.get(el('wiResult')));
+      });
+      watch.observe(el('wiResult'));
+      watch.observe(document.querySelector('.ds-lab__levers'));
+    }
+    const runSoon = debounce(runCase, 150);
+    const levBox = document.querySelector('.ds-levers');
+    levBox.addEventListener('input', () => { showLevers(); runSoon(); });
+    levBox.addEventListener('click', e => {
+      const btn = e.target.closest('[data-step]');
+      if (!btn) return;
+      el(btn.dataset.step).value = +el(btn.dataset.step).value + +btn.dataset.by;
+      showLevers();
+      if (btn.disabled) el(btn.dataset.step).focus();   // a disabled button would drop the keyboard focus
+      runSoon();
+    });
+    el('wiCases').addEventListener('click', e => {
+      const btn = e.target.closest('[data-case]');
+      if (btn) setLevers(CASES[btn.dataset.case]);
+    });
   }
 
   // ═══ TAB 5: AI PRESCRIPTIVE CONTROL ROOM ═══
@@ -1037,63 +1312,6 @@ ${llm.model_rationale || 'N/A'}`;
     }).join('');
   }
 
-
-  // ═══ FOCUS MODAL ═══
-  function setupModal() {
-    const overlay = el('focusModal');
-    el('modalClose').addEventListener('click', () => overlay.classList.remove('active'));
-    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.classList.remove('active'); });
-
-    // Escape key
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') overlay.classList.remove('active'); });
-
-    // Expand buttons
-    $$('.expand-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const chartId = btn.dataset.chart;
-        openFocusModal(chartId);
-      });
-    });
-  }
-
-  function openFocusModal(chartId) {
-    const overlay = el('focusModal');
-    const titles = {
-      inventory: 'Projected Stock Trajectory',
-      map: 'Regional Demand Hubs',
-      sim: 'Baseline vs. Simulated Trajectory',
-      abcTreemap: 'ABC Revenue Classification Matrix',
-    };
-
-    el('modalTitle').textContent = titles[chartId] || chartId;
-    overlay.classList.add('active');
-
-    // Render chart in modal at larger size
-    setTimeout(() => {
-      const d = state.forecastData;
-      if (!d) return;
-
-      switch (chartId) {
-        case 'inventory':
-          Charts.inventoryChart('modalChart', d.impact_data.inventory_trajectory, d.impact_data.safety_stock_units, d.impact_data.reorder_point_units);
-          break;
-        case 'map':
-          if (state.regionalData) Charts.mapChart('modalChart', state.regionalData.regions);
-          break;
-        case 'abcTreemap':
-          if (state.abcData) Charts.abcTreemap('modalChart', state.abcData.table);
-          break;
-        case 'sim':
-          if (state.simData) {
-            const baseTraj = state.simData.base_trajectory || [];
-            const simTraj = state.simData.sim_impact?.inventory_trajectory || [];
-            Charts.simChart('modalChart', baseTraj, simTraj,
-              d.impact_data.safety_stock_units, state.simData.sim_impact?.safety_stock_units, state.simData.sim_impact?.reorder_point_units);
-          }
-          break;
-      }
-    }, 100);
-  }
 
   // ═══ REDRAW AFTER A THEME CHANGE ═══
   function reRenderAllCharts() {

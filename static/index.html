@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>DemandSense AI - Demand forecast and stock planning</title>
 <meta name="description" content="DemandSense AI shows expected demand, which products will run out and what to order. Demo with generated Indian FMCG sample data.">
-<link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=4.1.0">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=4.2.0">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,8 +18,8 @@
 <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
 
 <!-- styles.css: old styles, still used by Stock, What-if, Order, Ask and the pop-ups. app.css: new styles. -->
-<link rel="stylesheet" href="/static/css/styles.css?v=4.1.0">
-<link rel="stylesheet" href="/static/css/app.css?v=4.1.0">
+<link rel="stylesheet" href="/static/css/styles.css?v=4.2.0">
+<link rel="stylesheet" href="/static/css/app.css?v=4.2.0">
 </head>
 <body class="ds">
 <script>
@@ -78,7 +78,7 @@ try { if (localStorage.getItem('ds-theme') === 'dark') document.body.classList.a
     </div>
     <div class="ds-settings__file">
       <label for="csvUpload">Use your own sales file (CSV)</label>
-      <p class="ds-note">Columns needed: date, sku_id, units_sold. Product codes must be SKU001 to SKU020, with at least 90 days of sales each. The file is kept for 30 minutes and only you can see it.</p>
+      <p class="ds-note">Columns needed: date (like 2025-12-31), sku_id, units_sold. Product codes must be SKU001 to SKU020, with at least 90 days of sales each. The file is kept for 30 minutes and only you can see it.</p>
       <input type="file" id="csvUpload" accept=".csv">
       <p class="ds-settings__msg" id="uploadMsg" role="status" hidden></p>
     </div>
@@ -183,172 +183,139 @@ try { if (localStorage.getItem('ds-theme') === 'dark') document.body.classList.a
     </div>
   </section>
 
-  <!-- TAB 3: Inventory Control Tower -->
-  <div class="tab-content" id="tab3">
-    <div class="section-header-row flex-between mb-16">
-      <div>
-        <div class="section-label">Module 03 — Operational Buffer & Stockout Risk</div>
-        <div class="section-title">Inventory Control Tower & Multi-Echelon Buffer</div>
-        <div class="section-subtitle">Safety Stock, Reorder Point, and stock depletion trajectory over the 30-day forward planning horizon (Jan 01 – Jan 30, 2026).</div>
+  <!-- STOCK -->
+  <section id="tab3" data-view aria-labelledby="stTitle" hidden>
+    <div class="ds-ink ds-hero ds-hero--stock">
+      <div class="ds-hero__text">
+        <h1 class="ds-h1" id="stTitle" tabindex="-1">Loading stock</h1>
+        <p class="ds-lead" id="stLead"></p>
+        <div class="ds-actions" id="stActions" hidden>
+          <button type="button" class="ds-btn ds-btn--main" id="stOrderBtn">Review the order</button>
+          <button type="button" class="ds-btn ds-btn--quiet" id="stWhatIfBtn">Try a what-if</button>
+        </div>
       </div>
-      <button class="tab-walkthrough-btn" data-guide="tab3" title="Learn how to use Inventory Control">
-        <span class="guide-icon">💡</span>
-        <span>How to use this tab</span>
-      </button>
+      <div class="ds-needs" id="stNeeds"></div>
+      <dl class="ds-figs" id="stFigs"></dl>
     </div>
-
-    <!-- Inventory Trajectory -->
-    <div class="card">
-      <div class="card-header">
-        <div>
-          <div class="card-title">Projected Warehouse Stock Trajectory</div>
-          <div class="card-subtitle" id="stockoutAnnotation">Calculating trajectory...</div>
-        </div>
-        <button class="expand-btn" data-chart="inventory" title="Focus Mode">⤢</button>
-      </div>
-      <div class="chart-container" id="inventoryChart"></div>
-    </div>
-
-    <div class="grid-2">
-      <!-- Regional Demand Hubs -->
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <div class="card-title">Regional Demand Distribution (India Hubs)</div>
-            <div class="card-subtitle">Demand hubs sized by volume and revenue contribution</div>
-          </div>
-          <button class="expand-btn" data-chart="map" title="Focus Mode">⤢</button>
-        </div>
-        <div class="chart-container" id="mapChart"></div>
-      </div>
-      <!-- ABC Classification Treemap -->
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <div class="card-title">ABC Revenue Classification Matrix</div>
-            <div class="card-subtitle">Click a category to drill into its SKUs — click an SKU for full detail</div>
-          </div>
-          <button class="expand-btn" data-chart="abcTreemap" title="Focus Mode">⤢</button>
-        </div>
-        <div class="chart-container" id="abcTreemap"></div>
-        <details class="abc-table-detail">
-          <summary>View Raw Classification Table</summary>
-          <div class="table-container" id="abcTable" style="max-height:280px;overflow-y:auto"></div>
+    <div class="ds-panel ds-problem" id="stProblem" hidden></div>
+    <div id="stBody" hidden>
+      <div class="ds-panel ds-block">
+        <h2 class="ds-h2">Units left at the end of each day if nothing is ordered</h2>
+        <ul class="ds-key">
+          <li><i class="ds-key__forecast"></i>Stock left</li>
+          <li><i class="ds-key__rop"></i>Reorder point</li>
+          <li><i class="ds-key__safety"></i>Safety stock</li>
+          <li id="stGapKey"><i class="ds-key__gap"></i>No stock left</li>
+        </ul>
+        <div class="ds-chart" id="stockChart" role="img"></div>
+        <details class="ds-more">
+          <summary>See the daily numbers</summary>
+          <div class="ds-scroll ds-narrow" id="stDaily" tabindex="0" role="region" aria-label="Stock left each day"></div>
         </details>
       </div>
+      <div class="ds-duo">
+        <div class="ds-panel">
+          <h2 class="ds-h2">Where it sells</h2>
+          <p class="ds-note" id="stRegionNote"></p>
+          <div id="stRegions"></div>
+        </div>
+        <div class="ds-panel">
+          <h2 class="ds-h2" id="stAbcTitle">How much this product matters</h2>
+          <p class="ds-note" id="stAbcNote"></p>
+          <div id="stAbc"></div>
+        </div>
+      </div>
+      <details class="ds-more">
+        <summary>How these numbers are worked out</summary>
+        <dl class="ds-terms">
+          <dt>Safety stock</dt><dd>Extra units for busy days. It grows when daily sales jump around more, when delivery takes longer, or when you choose a higher service level.</dd>
+          <dt>Reorder point</dt><dd>Expected sales during the delivery time, plus safety stock. Place an order when stock falls to this level.</dd>
+          <dt>Suggested order</dt><dd>30 days of expected sales, plus safety stock, minus the units in stock.</dd>
+          <dt>A, B and C products</dt><dd>Products are ranked by past sales value. A products make up about the first 80% of it, B products the next 15% and C products the rest. This is called ABC analysis.</dd>
+        </dl>
+      </details>
     </div>
-  </div>
+  </section>
 
-  <!-- TAB 4: What-If Simulator -->
-  <div class="tab-content" id="tab4">
-    <div class="section-header-row flex-between mb-16">
-      <div>
-        <div class="section-label">Module 04 — Scenario Simulation & Stress Testing</div>
-        <div class="section-title">Supply Chain Stress Test & Scenario Simulator</div>
-        <div class="section-subtitle">Simulate logistical disruptions, demand spikes, and pricing elasticities with instant recalibration.</div>
+  <!-- WHAT-IF -->
+  <section id="tab4" data-view aria-labelledby="wiTitle" hidden>
+    <h1 class="ds-h1" id="wiTitle" tabindex="-1">What if things change?</h1>
+    <p class="ds-lead" id="wiLead"></p>
+    <div class="ds-panel ds-problem" id="wiProblem" hidden></div>
+    <div id="wiBody" hidden>
+      <div class="ds-cases" id="wiCases" role="group" aria-label="Ready-made cases">
+        <button type="button" class="ds-btn" data-case="none" aria-pressed="true"><span>Current plan</span><small>No changes</small></button>
+        <button type="button" class="ds-btn" data-case="monsoon" aria-pressed="false"><span>Monsoon delay</span><small>Delivery 10 days late</small></button>
+        <button type="button" class="ds-btn" data-case="diwali" aria-pressed="false"><span>Diwali rush</span><small>Demand up 80%</small></button>
+        <button type="button" class="ds-btn" data-case="pricecut" aria-pressed="false"><span>Price cut</span><small>25% cheaper</small></button>
       </div>
-      <button class="tab-walkthrough-btn" data-guide="tab4" title="Learn how to use What-If Simulator">
-        <span class="guide-icon">💡</span>
-        <span>How to use this tab</span>
-      </button>
+      <div class="ds-lab">
+        <div class="ds-ink ds-lab__result" id="wiResult">
+          <h2 class="ds-decision__title" id="wiHeadline"></h2>
+          <p class="ds-decision__why" id="wiWhy"></p>
+          <dl class="ds-pairs" id="wiPairs"></dl>
+        </div>
+        <div class="ds-panel ds-lab__levers">
+          <p class="ds-lab__bar" id="wiBar" aria-hidden="true" hidden></p>
+          <h2 class="ds-h2">Change the case</h2>
+          <div class="ds-levers">
+            <div class="ds-lever">
+              <div class="ds-lever__head"><label for="simDem">Demand</label><output id="simDemVal" for="simDem"></output></div>
+              <div class="ds-lever__row">
+                <button type="button" class="ds-btn ds-btn--icon" data-step="simDem" data-by="-5" aria-label="Less demand"><svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+                <input type="range" class="ds-slider" id="simDem" min="-50" max="100" value="0" step="5">
+                <button type="button" class="ds-btn ds-btn--icon" data-step="simDem" data-by="5" aria-label="More demand"><svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+              </div>
+            </div>
+            <div class="ds-lever">
+              <div class="ds-lever__head"><label for="simLt">Extra delivery time</label><output id="simLtVal" for="simLt"></output></div>
+              <div class="ds-lever__row">
+                <button type="button" class="ds-btn ds-btn--icon" data-step="simLt" data-by="-1" aria-label="Fewer extra days"><svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+                <input type="range" class="ds-slider" id="simLt" min="0" max="30" value="0" step="1">
+                <button type="button" class="ds-btn ds-btn--icon" data-step="simLt" data-by="1" aria-label="More extra days"><svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+              </div>
+            </div>
+            <div class="ds-lever">
+              <div class="ds-lever__head"><label for="simPrc">Selling price</label><output id="simPrcVal" for="simPrc"></output></div>
+              <div class="ds-lever__row">
+                <button type="button" class="ds-btn ds-btn--icon" data-step="simPrc" data-by="-5" aria-label="Lower price"><svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+                <input type="range" class="ds-slider" id="simPrc" min="-30" max="30" value="0" step="5">
+                <button type="button" class="ds-btn ds-btn--icon" data-step="simPrc" data-by="5" aria-label="Higher price"><svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+              </div>
+            </div>
+            <div class="ds-lever">
+              <div class="ds-lever__head"><label for="simElast">Price sensitivity</label><output id="simElastVal" for="simElast"></output></div>
+              <div class="ds-lever__row">
+                <button type="button" class="ds-btn ds-btn--icon" data-step="simElast" data-by="-1" aria-label="More sensitive"><svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+                <input type="range" class="ds-slider" id="simElast" min="-30" max="0" value="-12" step="1" aria-describedby="simElastNote">
+                <button type="button" class="ds-btn ds-btn--icon" data-step="simElast" data-by="1" aria-label="Less sensitive"><svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+              </div>
+              <p class="ds-note" id="simElastNote"></p>
+            </div>
+            <div class="ds-lever">
+              <div class="ds-lever__head"><label for="simPromo">Lift from an offer</label><output id="simPromoVal" for="simPromo"></output></div>
+              <div class="ds-lever__row">
+                <button type="button" class="ds-btn ds-btn--icon" data-step="simPromo" data-by="-5" aria-label="Smaller lift"><svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+                <input type="range" class="ds-slider" id="simPromo" min="0" max="50" value="0" step="5">
+                <button type="button" class="ds-btn ds-btn--icon" data-step="simPromo" data-by="5" aria-label="Bigger lift"><svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="ds-panel ds-lab__chart">
+          <h2 class="ds-h2">Units left at the end of each day</h2>
+          <ul class="ds-key">
+            <li><i id="wiPlanKey"></i>Current plan</li>
+            <li id="wiCaseKey"><i class="ds-key__forecast"></i>This case</li>
+          </ul>
+          <div class="ds-chart" id="caseChart" role="img"></div>
+        </div>
+      </div>
+      <div class="ds-panel ds-tablebox" id="wiTable"></div>
+      <p class="ds-note ds-undernote">Sales value at risk uses the app's own formula. It can show an amount even when no units are short, so use it as a rough guide.</p>
+      <p class="ds-sr" id="wiStatus" role="status"></p>
     </div>
-
-                <!-- Unified Scenario Simulator Desk (Redesigned Ribbon) -->
-      <div class="card glass-panel scenario-ribbon">
-        <!-- 1. Header Toolbar -->
-        <div class="scenario-header">
-          <div class="scenario-title-area">
-            <div class="card-title" style="margin-bottom:0;">Scenario Parameters & Elasticity Modifiers</div>
-            <span class="badge healthy" style="font-size:0.7rem; padding:0.2rem 0.5rem;">Live What-If</span>
-          </div>
-          <div class="scenario-presets">
-            <button class="preset-btn" data-preset="monsoon">🌧 Monsoon Disruption</button>
-            <button class="preset-btn" data-preset="diwali">🪔 Diwali Rush</button>
-            <button class="preset-btn" data-preset="pricewar">⚔️ Price War</button>
-            <button class="preset-btn outline" data-preset="reset">↺ Reset Baseline</button>
-          </div>
-        </div>
-        
-        <!-- 2. Compact Equalizer Grid -->
-        <div class="scenario-grid">
-          
-          <!-- Lead Time -->
-          <div class="micro-slider-group">
-            <div class="micro-slider-header">
-              <label>Lead Time Delay</label>
-              <span class="mono-value" id="simLtVal">+0 days</span>
-            </div>
-            <input type="range" class="teal-slider" id="simLt" min="0" max="30" value="0" step="1">
-          </div>
-          
-          <!-- Demand Surge -->
-          <div class="micro-slider-group">
-            <div class="micro-slider-header">
-              <label>Demand Surge</label>
-              <span class="mono-value" id="simDemVal">0%</span>
-            </div>
-            <input type="range" class="teal-slider" id="simDem" min="-50" max="100" value="0" step="5">
-          </div>
-          
-          <!-- Price Adjustment -->
-          <div class="micro-slider-group">
-            <div class="micro-slider-header">
-              <label>Price Adjustment</label>
-              <span class="mono-value" id="simPrcVal">0%</span>
-            </div>
-            <input type="range" class="teal-slider" id="simPrc" min="-30" max="30" value="0" step="5">
-          </div>
-          
-          <!-- Price Elasticity -->
-          <div class="micro-slider-group">
-            <div class="micro-slider-header">
-              <label>Price Elasticity</label>
-              <span class="mono-value" id="simElastVal">-1.2</span>
-            </div>
-            <input type="range" class="teal-slider" id="simElast" min="-30" max="0" value="-12" step="1">
-          </div>
-          
-          <!-- Promo Boost -->
-          <div class="micro-slider-group">
-            <div class="micro-slider-header">
-              <label>Promo Boost</label>
-              <span class="mono-value" id="simPromoVal">0%</span>
-            </div>
-            <input type="range" class="teal-slider" id="simPromo" min="0" max="50" value="0" step="5">
-          </div>
-          
-        </div>
-      </div>
-      
-      <!-- Recalculated Metric Insets -->
-      <div class="grid-3 sim-metrics-grid" id="simMetrics" style="margin-bottom: 1.5rem;">
-        <div class="kpi-card sim-metric-card">
-          <div class="kpi-label">Effective Lead Time</div>
-          <div class="kpi-value" id="simMetricLt">7 Days</div>
-        </div>
-        <div class="kpi-card sim-metric-card">
-          <div class="kpi-label">Simulated Safety Stock</div>
-          <div class="kpi-value" id="simMetricSs">— Units</div>
-        </div>
-        <div class="kpi-card sim-metric-card">
-          <div class="kpi-label">Simulated Reorder Point</div>
-          <div class="kpi-value" id="simMetricRop">— Units</div>
-        </div>
-        <div class="kpi-card sim-metric-card">
-          <div class="kpi-label">Simulated Rev. at Risk</div>
-          <div class="kpi-value" id="simMetricRar">₹0.00 Lakhs</div>
-        </div>
-        <div class="kpi-card sim-metric-card">
-          <div class="kpi-label">Recommended PO Qty</div>
-          <div class="kpi-value" id="simMetricPo">— Units</div>
-        </div>
-        <div class="kpi-card sim-metric-card">
-          <div class="kpi-label">Effective Demand Scale</div>
-          <div class="kpi-value" id="simMetricScale">1.00× Multiplier</div>
-        </div>
-      </div>
-      <div class="chart-container" id="simChart" style="margin-top: 1.5rem;"></div>
-  </div>
+  </section>
 
   <!-- TAB 5: AI Prescriptive Control Room -->
   <div class="tab-content" id="tab5">
@@ -532,23 +499,14 @@ try { if (localStorage.getItem('ds-theme') === 'dark') document.body.classList.a
 
 <footer class="ds-wrap ds-footer ds-note">DemandSense AI, version <span id="appVersion">1.0.29</span></footer>
 
-<!-- ═══ Focus Modal ═══ -->
-<div class="modal-overlay" id="focusModal">
-  <div class="modal-content">
-    <button class="modal-close" id="modalClose" aria-label="Close modal">✕</button>
-    <div class="modal-title" id="modalTitle"></div>
-    <div class="chart-container" id="modalChart" style="min-height:500px"></div>
-  </div>
-</div>
-
-<!-- ═══ Detail Drawer (Shared Drill-Down Panel) ═══ -->
-<div class="detail-drawer-overlay" id="drawerOverlay">
-  <aside class="detail-drawer" id="detailDrawer" inert>
-    <div class="drawer-header">
-      <h3 class="drawer-title" id="drawerTitle"></h3>
-      <button class="drawer-close" id="drawerClose" aria-label="Close">✕</button>
+<!-- Side panel with details, shared by every screen -->
+<div class="ds-drawer" id="drawerOverlay">
+  <aside class="ds-drawer__panel" id="detailDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" inert>
+    <div class="ds-drawer__head">
+      <h2 class="ds-h2" id="drawerTitle"></h2>
+      <button type="button" class="ds-btn ds-btn--icon" id="drawerClose" aria-label="Close"><svg class="ds-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
-    <div class="drawer-body" id="drawerBody"></div>
+    <div class="ds-drawer__body" id="drawerBody"></div>
   </aside>
 </div>
 
@@ -628,12 +586,12 @@ try { if (localStorage.getItem('ds-theme') === 'dark') document.body.classList.a
 </aside>
 
 <!-- Scripts, in the order they need each other -->
-<script src="/static/js/chartTheme.js?v=4.1.0"></script>
-<script src="/static/js/detailDrawer.js?v=4.1.0"></script>
-<script src="/static/js/walkthroughGuide.js?v=4.1.0"></script>
-<script src="/static/js/charts.js?v=4.1.0"></script>
-<script src="/static/js/agentChat.js?v=4.1.0"></script>
-<script src="/static/js/overview.js?v=4.1.0"></script>
-<script src="/static/js/app.js?v=4.1.0"></script>
+<script src="/static/js/chartTheme.js?v=4.2.0"></script>
+<script src="/static/js/detailDrawer.js?v=4.2.0"></script>
+<script src="/static/js/walkthroughGuide.js?v=4.2.0"></script>
+<script src="/static/js/charts.js?v=4.2.0"></script>
+<script src="/static/js/agentChat.js?v=4.2.0"></script>
+<script src="/static/js/overview.js?v=4.2.0"></script>
+<script src="/static/js/app.js?v=4.2.0"></script>
 </body>
 </html>

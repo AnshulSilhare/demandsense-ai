@@ -5,7 +5,6 @@
  * an ECharts instance and ChartTheme.setOption() to configure it.
  *
  * All charts use transparent backgrounds and adapt to the current theme.
- * Click handlers open the shared DetailDrawer for drill-down.
  */
 
 const Charts = (() => {
@@ -207,391 +206,87 @@ const Charts = (() => {
     });
   }
 
-  // ═══ 7. INVENTORY TRAJECTORY ═══
-  function inventoryChart(containerId, trajectory, safetyStock, rop) {
-    const c = _c();
-    const isMobile = _isMobile();
-    const dates = trajectory.map(d => d.date);
-    const stock = trajectory.map(d => d.projected_stock);
-    const maxStock = Math.max(...stock) * 1.15;
+  // ═══ 4. STOCK LEFT EACH DAY (Stock and What-if screens) ═══
+  const _units = v => Math.round(v).toLocaleString('en-IN');
+  const _day = iso => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
-    // Find stockout point
-    const stockoutIdx = stock.findIndex(s => s <= 0);
-    const markPoints = [];
-    if (stockoutIdx >= 0) {
-      markPoints.push({
-        coord: [dates[stockoutIdx], 0],
-        value: '⚠ STOCKOUT',
-        symbolSize: 50,
-        symbol: 'pin',
-        itemStyle: { color: c.red },
-        label: { color: '#fff', fontSize: 9, fontFamily: c.monoFont },
-      });
-    }
-
-    const markLineData = [];
-    if (rop > 0) {
-      markLineData.push({
-        yAxis: rop, name: 'Reorder Point',
-        lineStyle: { color: c.red, type: 'dashed', width: 1.5 },
-        label: { formatter: 'ROP: {c}', fontSize: 10, fontFamily: c.monoFont, color: c.red, position: 'insideEndTop' },
-      });
-    }
-    if (safetyStock > 0) {
-      markLineData.push({
-        yAxis: safetyStock, name: 'Safety Stock',
-        lineStyle: { color: c.amber, type: 'dotted', width: 1.5 },
-        label: { formatter: 'SS: {c}', fontSize: 10, fontFamily: c.monoFont, color: c.amber, position: 'insideEndTop' },
-      });
-    }
-
-    // markArea for risk zones
-    const markAreaData = [];
-    if (safetyStock > 0) {
-      markAreaData.push([
-        { yAxis: 0, itemStyle: { color: 'rgba(220,38,38,0.06)' } },
-        { yAxis: safetyStock }
-      ]);
-    }
-    if (safetyStock > 0 && rop > 0) {
-      markAreaData.push([
-        { yAxis: safetyStock, itemStyle: { color: 'rgba(217,119,6,0.06)' } },
-        { yAxis: rop }
-      ]);
-    }
-    if (rop > 0) {
-      markAreaData.push([
-        { yAxis: rop, itemStyle: { color: 'rgba(22,163,74,0.04)' } },
-        { yAxis: maxStock }
-      ]);
-    }
-
-    const option = {
-      grid: { left: isMobile ? 42 : 56, right: isMobile ? 14 : 24, top: 16, bottom: 56, containLabel: false },
-      tooltip: {
-        trigger: 'axis', axisPointer: { type: 'cross' },
-        formatter: params => {
-          const p = params[0];
-          return `<b>${p.name}</b><br/>Stock: ${p.value?.toLocaleString()} units`;
-        },
-      },
-      dataZoom: [
-        { type: 'inside', xAxisIndex: 0 },
-        { type: 'slider', xAxisIndex: 0, height: isMobile ? 18 : 20, bottom: 4, borderColor: c.border,
-          fillerColor: c.teal + '18', handleStyle: { color: c.teal },
-        },
-      ],
+  function _stockAxes(c, dates) {
+    const every = _isMobile() ? 9 : 4;
+    return {
+      grid: { left: 0, right: _isMobile() ? 8 : 16, top: 28, bottom: 4, containLabel: true },
       xAxis: {
-        type: 'category', data: dates, boundaryGap: false,
-        axisLabel: { fontSize: isMobile ? 9 : 10, fontFamily: c.monoFont, color: c.text3,
-          formatter: v => { const d = new Date(v); return d.toLocaleDateString('en-IN', {month:'short', day:'numeric'}); }
-        },
-        axisLine: { lineStyle: { color: c.border } },
+        type: 'category', data: dates, boundaryGap: false, axisTick: { show: false }, axisLine: { lineStyle: { color: c.border } },
+        axisLabel: { interval: i => i % (every + 1) === 0, fontSize: 13, fontFamily: c.bodyFont, color: c.text2, formatter: _day, align: 'left', margin: 10 },
       },
       yAxis: {
-        type: 'value', max: maxStock,
-        axisLabel: { fontSize: isMobile ? 9 : 10, fontFamily: c.monoFont, color: c.text3, formatter: v => v >= 1000 ? (v/1000).toFixed(0)+'K' : v },
-        axisLine: { show: false },
-        splitLine: { lineStyle: { color: c.border, type: 'dashed' } },
+        type: 'value', min: 0, splitNumber: 4,
+        axisLabel: { fontSize: 13, fontFamily: c.bodyFont, color: c.text2, formatter: _units },
+        splitLine: { lineStyle: { color: c.border } },
       },
-      series: [{
-        type: 'line', data: stock, smooth: true, symbolSize: 4,
-        lineStyle: { color: c.accent, width: 2.5 },
-        itemStyle: { color: c.accent },
-        areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
-          colorStops: [{ offset: 0, color: c.accent + '18' }, { offset: 1, color: c.accent + '02' }]
-        }},
-        markLine: markLineData.length ? { silent: true, symbol: 'none', data: markLineData } : undefined,
-        markPoint: markPoints.length ? { data: markPoints } : undefined,
-        markArea: markAreaData.length ? { silent: true, data: markAreaData } : undefined,
-      }],
-      animationDuration: 800,
+      animation: false,
     };
-
-    ChartTheme.init(containerId);
-    ChartTheme.setOption(containerId, option);
   }
 
-  // ═══ 9. ABC TREEMAP ═══
-  function abcTreemap(containerId, abcData) {
-    const c = _c();
-    if (!abcData || !abcData.length) {
-      ChartTheme.init(containerId);
-      ChartTheme.setOption(containerId, { title: { text: 'No ABC data', left: 'center', top: 'center', textStyle: { color: c.text3 } } });
-      return;
-    }
+  // A thin upright line on the day stock reaches zero, with its label above the plot
+  function _outLine(c, dates, date, text, color) {
+    const late = dates.indexOf(date) > dates.length / 2;
+    return {
+      xAxis: date, lineStyle: { color, type: 'solid', width: 1 },
+      label: { formatter: text, position: 'end', align: late ? 'right' : 'left', fontSize: 13, fontWeight: 600, fontFamily: c.bodyFont, color },
+    };
+  }
 
-    // Reshape flat table into hierarchical treemap data
-    const classes = { A: [], B: [], C: [] };
-    const classColors = { A: c.teal, B: c.amber, C: c.text3 };
-    abcData.forEach(row => {
-      const cls = row.abc_class || 'C';
-      if (classes[cls]) {
-        classes[cls].push({
-          name: row.sku_name || row.sku_id,
-          value: row.revenue_inr || 0,
-          _raw: row,
-        });
-      }
+  function stockChart(containerId, days, safety, reorder, out) {
+    const c = _c();
+    const dates = days.map(d => d.date);
+    const level = (value, name, color, type) => ({ yAxis: value, name, lineStyle: { color, type, width: 1.5 }, label: { show: false } });
+    const lines = [level(reorder, 'Reorder point', c.amber, 'dashed'), level(safety, 'Safety stock', c.text2, 'dotted')];
+    if (out) lines.push(_outLine(c, dates, out, `Runs out ${_day(out)}`, c.red));
+    const top = Math.max(reorder, ...days.map(d => d.projected_stock));
+
+    const axes = _stockAxes(c, dates);
+    ChartTheme.init(containerId);
+    ChartTheme.setOption(containerId, {
+      ...axes,
+      yAxis: { ...axes.yAxis, max: v => Math.max(v.max, top * 1.04) },
+      tooltip: {
+        trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: c.text2, width: 1 } },
+        formatter: ps => `<b>${_day(ps[0].axisValue)}</b><br>Stock left ${_units(ps[0].value)} units<br>Reorder point ${_units(reorder)}<br>Safety stock ${_units(safety)}`,
+      },
+      series: [{
+        type: 'line', symbol: 'none', data: days.map(d => d.projected_stock),
+        lineStyle: { color: c.accent, width: 2.6 }, itemStyle: { color: c.accent }, areaStyle: { color: c.accent, opacity: 0.08 },
+        markLine: { silent: true, symbol: 'none', data: lines },
+        markArea: { silent: true, itemStyle: { color: c.red, opacity: 0.05 }, data: out ? [[{ xAxis: out }, { xAxis: dates[dates.length - 1] }]] : [] },
+      }],
     });
-
-    const treeData = Object.entries(classes)
-      .filter(([, items]) => items.length > 0)
-      .map(([cls, items]) => ({
-        name: `Class ${cls}`,
-        itemStyle: { color: classColors[cls], borderColor: c.bg3, borderWidth: 2 },
-        children: items.map(item => ({
-          name: item.name,
-          value: item.value,
-          _raw: item._raw,
-          itemStyle: { color: classColors[cls], borderColor: c.bg3, borderWidth: 1 },
-        })),
-      }));
-
-    const option = {
-      backgroundColor: 'transparent',
-      tooltip: {
-        formatter: params => {
-          if (params.data?.children) {
-            const total = params.data.children.reduce((s, c) => s + c.value, 0);
-            return `<b>${params.data.name}</b><br/>${params.data.children.length} SKUs<br/>Revenue: ₹${(total/1e5).toFixed(1)}L`;
-          }
-          return `<b>${params.data.name}</b><br/>Revenue: ₹${(params.data.value/1e5).toFixed(1)}L<br/>Pareto Class: ${params.data._raw?.abc_class || '—'}`;
-        },
-      },
-      series: [{
-        type: 'treemap',
-        data: treeData,
-        roam: false,
-        nodeClick: 'zoomToNode',
-        breadcrumb: {
-          show: true, left: 12, bottom: 8,
-          itemStyle: { textStyle: { fontSize: 11, fontFamily: c.bodyFont, color: c.text } },
-        },
-        label: {
-          show: true,
-          formatter: '{b}',
-          fontSize: 11,
-          fontFamily: c.bodyFont,
-          color: '#ffffff',
-        },
-        upperLabel: {
-          show: true, height: 26,
-          formatter: p => `${p.name} (${p.data?.children?.length || 0} SKUs)`,
-          fontSize: 12, fontWeight: 700, fontFamily: c.displayFont,
-          color: '#ffffff',
-        },
-        levels: [
-          { itemStyle: { borderWidth: 2, borderColor: c.surface, gapWidth: 2 } },
-          { itemStyle: { borderWidth: 1, borderColor: c.surface, gapWidth: 1 } },
-        ],
-      }],
-      animationDuration: 800,
-    };
-
-    ChartTheme.init(containerId);
-    ChartTheme.setOption(containerId, option);
-
-    // Click on leaf SKU → open drawer with detail
-    const inst = ChartTheme.getInstance(containerId);
-    if (inst) {
-      inst.on('click', params => {
-        const raw = params.data?._raw;
-        if (!raw) return; // clicked a category node, not a leaf
-        DetailDrawer.open(`SKU: ${raw.sku_name || raw.sku_id}`, DetailDrawer.buildMetricTable([
-          { label: 'SKU ID', value: raw.sku_id },
-          { label: 'Revenue', value: '₹' + (raw.revenue_inr / 1e5).toFixed(1) + 'L', highlight: true },
-          { label: 'Cumulative Revenue', value: raw.cum_pct ? raw.cum_pct.toFixed(1) + '%' : '—' },
-          { label: 'ABC Class', value: raw.abc_class },
-        ]));
-      });
-    }
   }
 
-  // ═══ 10. REGIONAL MAP (Scatter-based) ═══
-  function mapChart(containerId, regions) {
+  // The current plan stays on the chart as a dashed line, so every case is read against it
+  function simChart(containerId, plan, now) {
     const c = _c();
-    if (!regions || !regions.length) {
-      ChartTheme.init(containerId);
-      ChartTheme.setOption(containerId, { title: { text: 'No regional data', left: 'center', top: 'center', textStyle: { color: c.text3 } } });
-      return;
-    }
+    const dates = plan.map(d => d.date);
+    const zero = list => list.find(d => d.projected_stock <= 0)?.date;
+    const out = now ? zero(now) : zero(plan);
+    const line = (name, list, style) => ({
+      name, type: 'line', symbol: 'none', data: list.map(d => d.projected_stock),
+      lineStyle: style, itemStyle: { color: style.color },
+      markLine: { silent: true, symbol: 'none', data: [] },
+    });
+    const series = [line('Current plan', plan, now ? { color: c.past, width: 2.2, type: 'dashed' } : { color: c.accent, width: 2.6, type: 'solid' })];
+    series.push({ ...line('This case', now || [], { color: c.accent, width: 2.6 }), areaStyle: { color: c.accent, opacity: 0.08 }, z: 3 });
+    if (!now) series[0].areaStyle = { color: c.accent, opacity: 0.08 };
+    if (out) series[now ? 1 : 0].markLine.data = [_outLine(c, dates, out, `Runs out ${_day(out)}`, c.red)];
 
-    const maxRev = Math.max(...regions.map(r => r.total_revenue));
-    const maxUnits = Math.max(...regions.map(r => r.total_units));
-
-    // Using scatter on a value-based coordinate (lat/lon mapped to x/y)
-    // Since ECharts geo requires registered maps, use a clean scatter layout
-    const option = {
-      grid: { left: 48, right: 24, top: 24, bottom: 40, containLabel: false },
+    if (!ChartTheme.getInstance(containerId)) ChartTheme.init(containerId);
+    ChartTheme.setOption(containerId, {
+      ..._stockAxes(c, dates),
       tooltip: {
-        trigger: 'item',
-        formatter: p => `<b>${p.data._name}</b><br/>Revenue: ₹${(p.data._rev/1e5).toFixed(1)}L<br/>Units: ${p.data._units.toLocaleString()}`,
+        trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: c.text2, width: 1 } },
+        formatter: ps => `<b>${_day(ps[0].axisValue)}</b>` + ps.map(p => `<br>${p.seriesName} ${_units(p.value)} units`).join(''),
       },
-      xAxis: {
-        type: 'value', name: 'Longitude', min: 68, max: 98,
-        axisLabel: { fontSize: 9, fontFamily: c.monoFont, color: c.text3 },
-        splitLine: { lineStyle: { color: c.border, type: 'dashed' } },
-        nameTextStyle: { fontSize: 10, color: c.text3 },
-      },
-      yAxis: {
-        type: 'value', name: 'Latitude', min: 6, max: 38,
-        axisLabel: { fontSize: 9, fontFamily: c.monoFont, color: c.text3 },
-        splitLine: { lineStyle: { color: c.border, type: 'dashed' } },
-        nameTextStyle: { fontSize: 10, color: c.text3 },
-      },
-      series: [{
-        type: 'scatter',
-        data: regions.map(r => ({
-          value: [r.lon, r.lat],
-          symbolSize: 12 + (r.total_revenue / maxRev) * 36,
-          _name: r.region_name, _rev: r.total_revenue, _units: r.total_units,
-          itemStyle: {
-            color: c.accent,
-            opacity: 0.7 + (r.total_revenue / maxRev) * 0.3,
-          },
-          label: {
-            show: true, formatter: r.region_name,
-            position: 'right', fontSize: 10, fontFamily: c.bodyFont, color: c.text2,
-          },
-        })),
-        emphasis: {
-          itemStyle: { borderColor: c.teal, borderWidth: 3, shadowBlur: 10, shadowColor: c.teal + '40' },
-        },
-      }],
-      animationDuration: 800,
-    };
-
-    ChartTheme.init(containerId);
-    ChartTheme.setOption(containerId, option);
-
-    // Click → open drawer with region detail
-    const inst = ChartTheme.getInstance(containerId);
-    if (inst) {
-      inst.on('click', params => {
-        if (params.componentType !== 'series') return;
-        const d = params.data;
-        if (!d) return;
-        DetailDrawer.open(`Region: ${d._name}`, DetailDrawer.buildMetricTable([
-          { label: 'Total Revenue', value: '₹' + (d._rev / 1e5).toFixed(1) + 'L', highlight: true },
-          { label: 'Total Units', value: d._units.toLocaleString() },
-          { label: 'Revenue Share', value: ((d._rev / regions.reduce((s, r) => s + r.total_revenue, 0)) * 100).toFixed(1) + '%' },
-          { label: 'Coordinates', value: `${d.value[1].toFixed(2)}°N, ${d.value[0].toFixed(2)}°E` },
-        ]));
-      });
-    }
-  }
-
-  // ═══ 11. SCENARIO SIMULATOR (setOption merge for morphing) ═══
-  function simChart(containerId, baseTraj, simTraj, baseSS, simSS, simRop, merge) {
-    const c = _c();
-    const isMobile = _isMobile();
-    const baseDates = (baseTraj || []).map(d => d.date);
-    const baseStock = (baseTraj || []).map(d => d.projected_stock);
-    const simDates = (simTraj || []).map(d => d.date);
-    const simStock = (simTraj || []).map(d => d.projected_stock);
-    const allDates = baseDates.length >= simDates.length ? baseDates : simDates;
-
-    const markLineData = [];
-    if (baseSS > 0) {
-      markLineData.push({
-        yAxis: baseSS, name: 'Base SS',
-        lineStyle: { color: c.amber, type: 'dotted', width: 1 },
-        label: { formatter: 'Base SS', fontSize: 9, color: c.amber, position: 'insideEndTop' },
-      });
-    }
-    if (simSS > 0 && simSS !== baseSS) {
-      markLineData.push({
-        yAxis: simSS, name: 'Sim SS',
-        lineStyle: { color: c.red, type: 'dotted', width: 1 },
-        label: { formatter: 'Sim SS', fontSize: 9, color: c.red, position: 'insideEndTop' },
-      });
-    }
-    if (simRop > 0) {
-      markLineData.push({
-        yAxis: simRop, name: 'Sim ROP',
-        lineStyle: { color: c.red, type: 'dashed', width: 1 },
-        label: { formatter: 'Sim ROP', fontSize: 9, color: c.red, position: 'insideEndTop' },
-      });
-    }
-
-    // Stockout markPoint + markArea
-    const soIdx = simStock.findIndex(s => s <= 0);
-    const markPoints = [];
-    const markAreaData = [];
-    if (soIdx >= 0 && simDates[soIdx]) {
-      markPoints.push({
-        coord: [simDates[soIdx], 0], value: '⚠ STOCKOUT', symbol: 'pin', symbolSize: 50,
-        itemStyle: { color: c.red }, label: { color: '#fff', fontSize: 9, fontFamily: c.monoFont },
-      });
-      // Shade stockout zone
-      markAreaData.push([
-        { xAxis: simDates[soIdx], itemStyle: { color: 'rgba(220,38,38,0.08)' } },
-        { xAxis: simDates[simDates.length - 1] || simDates[soIdx] }
-      ]);
-    }
-
-    const option = {
-      grid: { left: isMobile ? 42 : 56, right: isMobile ? 14 : 24, top: 16, bottom: isMobile ? 44 : 48, containLabel: false },
-      tooltip: {
-        trigger: 'axis',
-        confine: true,
-        axisPointer: { type: 'cross' },
-      },
-      legend: {
-        data: ['Baseline', 'Simulated'],
-        bottom: 0,
-        itemWidth: isMobile ? 10 : 14,
-        itemHeight: isMobile ? 10 : 14,
-        itemGap: isMobile ? 8 : 16,
-        textStyle: { fontSize: isMobile ? 9 : 11, fontFamily: c.bodyFont },
-      },
-      xAxis: {
-        type: 'category', data: allDates, boundaryGap: false,
-        axisLabel: { fontSize: isMobile ? 9 : 10, fontFamily: c.monoFont, color: c.text3,
-          formatter: v => { const d = new Date(v); return d.toLocaleDateString('en-IN', {month:'short', day:'numeric'}); }
-        },
-        axisLine: { lineStyle: { color: c.border } },
-      },
-      yAxis: {
-        type: 'value',
-        axisLabel: { fontSize: isMobile ? 9 : 10, fontFamily: c.monoFont, color: c.text3, formatter: v => v >= 1000 ? (v/1000).toFixed(0)+'K' : v },
-        axisLine: { show: false },
-        splitLine: { lineStyle: { color: c.border, type: 'dashed' } },
-      },
-      series: [
-        // Baseline (dashed)
-        {
-          name: 'Baseline', type: 'line', symbol: 'none', smooth: true,
-          data: baseStock,
-          lineStyle: { color: c.text3, width: 2, type: 'dashed' },
-          itemStyle: { color: c.text3 },
-          z: 2,
-        },
-        // Simulated (solid accent)
-        {
-          name: 'Simulated', type: 'line', smooth: true, symbolSize: 4,
-          data: simStock,
-          lineStyle: { color: c.accent, width: 3 },
-          itemStyle: { color: c.accent },
-          areaStyle: { color: c.accent + '0A' },
-          markLine: markLineData.length ? { silent: true, symbol: 'none', data: markLineData } : undefined,
-          markPoint: markPoints.length ? { data: markPoints } : undefined,
-          markArea: markAreaData.length ? { silent: true, data: markAreaData } : undefined,
-          z: 5,
-        },
-      ],
-      animationDuration: merge ? 600 : 800,
-      animationEasing: 'cubicInOut',
-    };
-
-    if (merge && ChartTheme.getInstance(containerId)) {
-      // Merge mode: morphing animation via setOption
-      ChartTheme.setOption(containerId, option, true);
-    } else {
-      ChartTheme.init(containerId);
-      ChartTheme.setOption(containerId, option);
-    }
+      series,
+    });
   }
 
   // ── Public API ──
@@ -599,9 +294,7 @@ const Charts = (() => {
     heroChart,
     decompChart,
     featureImportanceChart,
-    inventoryChart,
-    abcTreemap,
-    mapChart,
+    stockChart,
     simChart,
   };
 })();

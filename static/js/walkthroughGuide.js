@@ -41,81 +41,33 @@
     tab3: {
       id: 'tab3',
       badge: 'Screen 3 of 5',
-      title: '📦 Inventory Control & Pareto ABC',
-      subtitle: 'Calculate analytical Safety Stock, Reorder Points (ROP), and classify your entire portfolio by revenue.',
-      heroIcon: '📦',
-      overview: 'Transform forecast predictions into concrete warehouse decisions. Prevent costly stockouts while minimizing working capital tied up in excess buffer stock.',
+      title: 'Stock',
+      subtitle: 'How long the stock lasts, and how much is needed.',
+      heroIcon: '',
+      overview: 'The top panel compares the units you have with the units you need. The chart shows the stock left each day if nothing is ordered.',
       steps: [
-        {
-          num: '1',
-          title: 'Analytical Safety Stock Formula',
-          icon: '🛡️',
-          text: 'Calculates dynamic buffer stock using standard statistical formula: <code>SS = Z × σ_D × √L</code> where <strong>Z</strong> is derived from your target service level (90% → 1.28, 95% → 1.65, 98% → 2.05).',
-          badge: 'Formula Driven'
-        },
-        {
-          num: '2',
-          title: 'Reorder Point (ROP) Trigger',
-          icon: '⚡',
-          text: 'Calculated as <code>ROP = (Average Daily Demand × Lead Time) + Safety Stock</code>. Whenever warehouse stock drops below this exact threshold, issue a replenishment purchase order.',
-          badge: 'Order Trigger'
-        },
-        {
-          num: '3',
-          title: 'Interactive ABC Pareto Treemap',
-          icon: '🗺️',
-          text: 'Hierarchical 2-level treemap partitioning your catalog into <strong>Class A</strong> (Top 80% revenue — 98% SLA), <strong>Class B</strong> (Next 15% revenue — 95% SLA), and <strong>Class C</strong> (Remaining 5% revenue — 90% SLA). Click any branch to drill down.',
-          badge: 'Drill-Down Treemap'
-        },
-        {
-          num: '4',
-          title: 'Regional Demand Distribution',
-          icon: '📍',
-          text: 'Geographic breakdown of units sold and revenue across <strong>North, South, East, West, and Central</strong> zones to balance regional fulfillment hubs.',
-          badge: 'Geo Analytics'
-        }
+        { num: '1', icon: '', badge: '', title: 'Compare have and need', text: 'If stock is close to the reorder point, it is time to order. The gap up to the 30-day bar is the suggested order.' },
+        { num: '2', icon: '', badge: '', title: 'Read the chart', text: 'The dashed line is the reorder point and the dotted line is safety stock. The shaded part shows the days with no stock left.' },
+        { num: '3', icon: '', badge: '', title: 'See where it sells', text: 'Choose a region for its past sales, or to see the stock plan for that region only.' },
+        { num: '4', icon: '', badge: '', title: 'See how much it matters', text: 'A products make up about the first 80% of sales value, B products the next 15% and C products the rest.' },
       ],
-      proTip: '💡 <strong>Pro Tip:</strong> Never allow Class A SKUs to drop below ROP — because Class A accounts for 80% of revenue, a single Class A stockout causes major revenue loss.'
+      proTip: 'Reorder point = expected sales during the delivery time + safety stock.'
     },
 
     tab4: {
       id: 'tab4',
       badge: 'Screen 4 of 5',
-      title: '🧪 What-If Scenario Simulator',
-      subtitle: 'Stress-test supply chain resilience against price changes, marketing spikes, competitor shocks, and supplier delays.',
-      heroIcon: '🧪',
-      overview: 'The What-If Simulator lets you run real-time stress testing on demand and warehouse stock without altering production data.',
+      title: 'What-if',
+      subtitle: 'See what changes if demand, delivery or price changes.',
+      heroIcon: '',
+      overview: 'Nothing you change here is saved. Every case is compared with the current plan.',
       steps: [
-        {
-          num: '1',
-          title: 'One-Click Scenario Presets',
-          icon: '⚡',
-          text: 'Quickly trigger realistic market events: <strong>Diwali Mega Surge</strong>, <strong>Monsoon Supply Disruption</strong> (+7 days lead time), <strong>Price Hike & Inflation</strong> (+15% price), or <strong>Aggressive Promo Weekend</strong>.',
-          badge: 'Quick Scenarios'
-        },
-        {
-          num: '2',
-          title: 'Interactive Multi-Shock Sliders',
-          icon: '🎚️',
-          text: 'Fine-tune 5 independent levers: <strong>Price Change (-30% to +30%)</strong>, <strong>Marketing Boost</strong>, <strong>Promo Discount</strong>, <strong>Competitor Shocks</strong>, and <strong>Lead Time Overrides</strong>.',
-          badge: 'Real-Time Elasticity'
-        },
-        {
-          num: '3',
-          title: 'Live Depletion Trajectory Morph',
-          icon: '📉',
-          text: 'The trajectory chart compares baseline stock depletion (blue line) against the simulated shock scenario (orange line) with live morphing animations.',
-          badge: 'Trajectory Chart'
-        },
-        {
-          num: '4',
-          title: 'Simulated Risk & Reorder Delta',
-          icon: '⚠️',
-          text: 'Review updated Safety Stock, Reorder Point, and Revenue at Risk under the simulated conditions to decide if temporary buffer expansion is needed.',
-          badge: 'Financial Impact'
-        }
+        { num: '1', icon: '', badge: '', title: 'Pick a case', text: 'Monsoon delay, Diwali rush and Price cut set all the sliders for you. Current plan sets them back.' },
+        { num: '2', icon: '', badge: '', title: 'Move one slider at a time', text: 'Use the minus and plus buttons for small steps. The result changes as you go.' },
+        { num: '3', icon: '', badge: '', title: 'Read the result', text: 'The dark panel says when stock runs out and how much to order. The dashed line on the chart is the current plan.' },
+        { num: '4', icon: '', badge: '', title: 'Compare every number', text: 'The table at the bottom shows both plans side by side.' },
       ],
-      proTip: '💡 <strong>Simulation Horizon:</strong> The What-If Simulator stress-tests inventory burn-down and reorder points across the next 30 operational days (January 2026). If the simulated trajectory line dips below the Safety Stock line before Day 30, trigger a PO before that date.'
+      proTip: 'A price sensitivity of \u22121.2 means a price cut of 10% lifts demand by 12%.'
     },
 
     tab5: {
