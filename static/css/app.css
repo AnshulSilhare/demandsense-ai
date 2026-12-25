@@ -1,7 +1,7 @@
 /* DemandSense AI: planner's worksheet.
    The one style file of the web app. Class names start with "ds-". */
 
-/* 1. Tokens. The "ink" panel holds the decision on each screen: navy in light mode, strong blue in dark mode. */
+/* 1. Tokens. The "ink" panel holds the decision on each screen: near-black navy in light mode, a lighter navy in dark mode. */
 :root {
   --ds-bg: #f6f7f9;
   --ds-surface: #ffffff;
@@ -46,11 +46,11 @@ body.dark {
   --ds-ok-soft: #173225;
   --ds-cover: #6a8fee;
   --ds-past: #7c899a;
-  --ds-panel: #2148a8;
-  --ds-panel-line: #4468c4;
-  --ds-panel-ink2: #d2def8;
-  --ds-panel-risk: #ffb2a4;
-  --ds-panel-none: #5a7bd0;
+  --ds-panel: #1f3862;
+  --ds-panel-line: #3a5587;
+  --ds-panel-ink2: #c0cde4;
+  --ds-panel-risk: #ff9d8e;
+  --ds-panel-none: #56719f;
 }
 
 /* 2. Base */
@@ -104,7 +104,6 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
 /* The ink panel re-points the text colours, so everything inside stays readable */
 .ds-ink { --ds-ink: #ffffff; --ds-ink2: var(--ds-panel-ink2); --ds-line: var(--ds-panel-line); --ds-accent: #ffffff; --ds-on-accent: #101b2c; --ds-surface: #dfe6f1; color: #ffffff; background: var(--ds-panel); border-radius: 20px; padding: 24px; }
 .ds-ink .ds-btn--main:hover { background: #dfe6f1; border-color: #dfe6f1; color: #101b2c; }
-.dark .ds-ink { --ds-past: #b4c5ee; }
 .ds-ink .ds-tag { background: var(--ds-panel-line); color: #ffffff; }
 
 .ds-tag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 8px; font-size: 13px; line-height: 1.6; font-weight: 500; border-radius: 99px; white-space: nowrap; }
@@ -264,7 +263,6 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
 .ds-need__bar i { min-width: 3px; border-radius: 4px; }
 .ds-need__bar .is-have { background: #ffffff; }
 .ds-need__bar .is-sell { background: #7da0f5; }
-.dark .ds-need__bar .is-sell { background: #a9c2ff; }
 .ds-need__bar .is-safe { background: #f3c35f; }
 .ds-need .ds-need__note { text-wrap: balance; grid-column: 1 / -1; font-size: 13px; font-weight: 400; color: var(--ds-panel-ink2); }
 .ds-key .ds-key__rop { height: 0; border-top: 2px dashed var(--ds-warn); border-radius: 0; }
