@@ -33,6 +33,14 @@ REGION_LABEL = {"ALL": "all India", "NORTH": "North India", "SOUTH": "South Indi
                 "EAST": "East India", "CENTRAL": "Central India"}
 METHOD_LABEL = {"ExponentialSmoothing": "Holt-Winters", "MovingAverage_14d": "14-day moving average"}
 
+# What each method looks at, for the answer to "Why is ARIMA less accurate?"
+METHOD_USES = {
+    "Seasonal + festival regression": "It uses the trend, weekday, time of year, festivals and salary days.",
+    "ExponentialSmoothing": "It follows the level, the trend and the weekly pattern.",
+    "XGBoost": "It learns from past sales, weekdays, seasons and festivals.",
+    "MovingAverage_14d": "It uses the last two weeks, with more weight on recent days.",
+}
+
 TERM_TEXT = {
     "safety_stock": ("Safety stock is extra stock for busy days or late deliveries", "It grows when daily sales jump around more, when delivery takes longer, or when you want a higher service level."),
     "reorder_point": ("The reorder point is the stock level at which you should place an order", "It covers the sales expected while you wait for the delivery, plus the safety stock."),
@@ -281,8 +289,8 @@ class RuleAnswers:
                      self.about("Which festivals are coming?", "Which festivals are coming up for {it}?")],
         }
 
-    def accuracy(self) -> dict:
-        d = self.use("get_forecast_accuracy", sku_id=self.sku)
+    def accuracy(self, d: Optional[dict] = None) -> dict:
+        d = d or self.use("get_forecast_accuracy", sku_id=self.sku)
         m = d["methods"]
         label = lambda x: METHOD_LABEL.get(x["method"], x["method"])
         return {
@@ -293,6 +301,29 @@ class RuleAnswers:
             "asks": [self.about("Why this forecast?", "Why is the forecast for {it} like this?"),
                      self.about("How much will it sell?", "How much will {it} sell?"),
                      self.about("What is MAPE?", "What does MAPE mean?")],
+        }
+
+    def arima_gap(self) -> dict:
+        """Why ARIMA is less accurate than the best method. The errors come from the saved test."""
+        d = self.use("get_forecast_accuracy", sku_id=self.sku)
+        card = self.accuracy(d)
+        error = {m["method"]: f"{m['mape_pct']:.1f}%" for m in d["methods"]}
+        best = d["methods"][0]["method"]
+        if "ARIMA" not in error or best == "ARIMA":
+            return card
+        card["title"] = f"For {self.name}, ARIMA was {error['ARIMA']} off on an average day of the test and the best method {error[best]}"
+        card["why"] = [f"The best method for this product is {METHOD_LABEL.get(best, best)}. {METHOD_USES.get(best, '')}".strip(),
+                       "ARIMA predicts each day only from the days just before. It does not look for weekly patterns, seasons or festivals.",
+                       "That is the likely reason, because the sample data was made with such patterns."]
+        return card
+
+    def arima_patterns(self) -> dict:
+        return {
+            "title": "ARIMA does not look for weekly patterns, seasons or festivals",
+            "why": ["This app uses ARIMA(1,1,1), which predicts each day only from the days just before.",
+                    "Other methods here do more: Holt-Winters follows the weekly pattern, and Seasonal + festival regression uses weekdays, the time of year and festivals."],
+            "asks": [self.about("Why is ARIMA less accurate?", "Why is ARIMA less accurate than the best method for {it}?"),
+                     self.about("How accurate is the forecast?", "How accurate is the forecast for {it}?")] if self.sku else self.starters(),
         }
 
     def price(self) -> dict:
@@ -607,7 +638,7 @@ class RuleAnswers:
             return self.which_product(self.q.unsure)
         if kind.startswith("rank_") or kind == "festival_rank":
             return self.rank()
-        if kind in ("list", "data", "help", "thanks", "off_topic", "unclear", "unknown_product", "term", "author", "cannot_order", "no_costs", "date"):
+        if kind in ("list", "data", "help", "thanks", "off_topic", "unclear", "unknown_product", "term", "arima_patterns", "author", "cannot_order", "no_costs", "date"):
             return getattr(self, kind)()
         if kind == "compare":
             skus = self.q.products[:4]

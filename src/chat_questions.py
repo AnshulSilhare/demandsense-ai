@@ -233,8 +233,13 @@ def _find_kind(q: Question, t: str) -> str:
         return "what_if"
     if q.missing or (_has(r"\bwhat if\b", t) and not (q.stock is not None or q.service or q.region or q.changes)):
         return "what_if_missing"
+    arima = _has(TERMS["arima"], t)
+    if arima and _has(r"\b(?:why|reasons?|how come|than)\b", t) and _has(r"\b(?:accura\w+|errors?|wrong|worse|worst|bad|poor\w*|weak\w*|better|best|behind|used|chosen|picked|win|wins|lose|loses)\b", t):
+        return "arima_gap"
     if q.term and _has(r"\b(?:what(?:'s| is| are| does)|mean\w*|define|definition|explain|how is|how do you (?:calculate|work out))\b", t) and not _has(r"\bwhat if\b", t):
         return "term"
+    if arima and (q.festival or _has(r"\b(?:week(?:ly|days?|ends?)|season\w*|cycl\w+|patterns?|festivals?|festive|holidays?)\b", t)):
+        return "arima_patterns"
     if len(q.regions) >= 2 or _has(r"\b(?:which|what|best|top|each|every|all|by|per|compare)\b.{0,12}\b(?:regions?|cities|city|zones?)\b|\bwhere (?:does|do|is)\b.{0,40}\b(?:sell|sells|sold|demand)\b", t):
         return "regions"
     if len(q.products) >= 2:

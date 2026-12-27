@@ -22,7 +22,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
 import fake_gemini  # noqa: E402
 import main  # noqa: E402
-from src.chat_answers import day, num  # noqa: E402
+from src.chat_answers import METHOD_LABEL, day, num  # noqa: E402
 from src.chat_questions import understand  # noqa: E402
 
 PAGE = {"sku_id": "SKU002", "current_stock": 25000, "region": "ALL", "lead_time": 7, "service_level": "A"}
@@ -192,6 +192,37 @@ def test_old_method_name_is_understood_but_not_shown(client):
     assert "ARIMA" in [m["model_name"] for m in board] and "SARIMAX" not in json.dumps(board)
 
 
+@pytest.mark.parametrize("question", [
+    "Does ARIMA capture weekly patterns and festivals like Diwali?", "Does SARIMAX use seasonality?",
+    "Can ARIMA handle weekends?", "Why does ARIMA miss festivals?",
+])
+def test_what_arima_does_not_look_for(client, question):
+    r = ask(client, question)
+    assert r["kind"] == "arima_patterns"
+    assert r["card"]["title"] == "ARIMA does not look for weekly patterns, seasons or festivals"
+    assert "Diwali" not in r["answer"] and "SARIMAX" not in r["answer"]
+
+
+@pytest.mark.parametrize("sku", ["SKU002", "SKU006", "SKU020"])      # each has another best method
+@pytest.mark.parametrize("question", [
+    "Why is ARIMA less accurate than the best method here?", "Why is SARIMAX worse than the others?", "Why is ARIMA not the best method?",
+])
+def test_why_arima_is_less_accurate(client, question, sku):
+    r = ask(client, question, sku_id=sku)
+    board = client.get("/api/forecast", params={"sku": sku, "include_llm": "false"}).json()["forecast_res"]["leaderboard"]
+    error = {m["model_name"]: f"{m['mape']:.1f}%" for m in board}
+    best = min(board, key=lambda m: m["mape"])["model_name"]
+    assert r["kind"] == "arima_gap" and "SARIMAX" not in r["answer"]
+    assert error["ARIMA"] in r["card"]["title"] and error[best] in r["card"]["title"]
+    assert r["card"]["why"][0].startswith(f"The best method for this product is {METHOD_LABEL.get(best, best)}")
+    assert [row[1] for row in r["card"]["table"]["rows"]] == [error[m["model_name"]] for m in sorted(board, key=lambda m: m["mape"])]
+
+
+def test_arima_question_that_names_a_product(client):
+    r = ask(client, "Why is ARIMA less accurate than the best method for honey?")
+    assert r["kind"] == "arima_gap" and "Pure Honey 500g" in r["card"]["title"]
+
+
 @pytest.mark.parametrize("question, kind", [
     ("What is the weather today?", "off_topic"),
     ("asdf qwer", "unclear"),
@@ -224,7 +255,8 @@ def test_every_follow_up_button_gets_a_real_answer(client):
     questions = ["Should I reorder it?", "Should I reorder honey?", "How much will it sell?", "Why is the forecast high?", "What if demand rises?",
                  "What if demand doubles?", "Which products run out first?", "Compare noodles and biscuits", "Which region sells the most?",
                  "How does Diwali change sales?", "Which festivals are coming up?", "What is safety stock?", "How accurate is the forecast?",
-                 "What is the price?", "List all products", "hi", "Should I reorder oil?"]
+                 "What is the price?", "List all products", "hi", "Should I reorder oil?",
+                 "Does ARIMA use seasonality?", "Why is ARIMA less accurate?"]
     asks = {a["ask"] for q in questions for a in ask(client, q)["card"]["asks"]}
     assert len(asks) > 20
     for question in sorted(asks):
