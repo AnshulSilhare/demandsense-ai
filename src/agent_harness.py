@@ -200,8 +200,8 @@ class AgentHarness:
         if question.kind == "follow_up":
             last = sess["last"]
             if last and (question.products or question.region):
-                question.kind, question.changes, question.festival, question.days, question.month, question.term, question.category = (
-                    last.kind, last.changes, last.festival, last.days, last.month, last.term, last.category)
+                question.kind, question.changes, question.festival, question.days, question.month, question.term, question.method, question.category = (
+                    last.kind, last.changes, last.festival, last.days, last.month, last.term, last.method, last.category)
                 question.region = question.region or last.region
                 question.stock = last.stock if question.stock is None else question.stock
                 question.service = question.service or last.service

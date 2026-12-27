@@ -45,8 +45,12 @@ TERMS = {
     "accuracy": r"\bmape\b|average error|forecast error", "lead_time": r"lead time|delivery time",
     "at_risk": r"(?:revenue|sales|sales value|value) at risk", "sensitivity": r"price sensitivity|elasticity",
     "abc": r"\babc\b", "holding_cost": r"holding cost|carrying cost", "stockout": r"stock ?outs?",
-    "what_if": r"what-if screen|what if screen", "xgboost": r"xg ?boost", "holt_winters": r"holt[- ]?winters|exponential smoothing",
-    "arima": r"\bs?arimax?\b", "regression": r"(?:seasonal|festival|ridge) (?:\+ festival )?regression", "moving_average": r"moving average|\bwma\b",
+    "what_if": r"what-if screen|what if screen",
+}
+# The five forecast methods. Their names are taken out of the question first, so "Holt-Winters" is not read as winter
+METHODS = {
+    "xgboost": r"\bxg ?boost\b", "holt_winters": r"\bholt(?:[- ]?winters?)?\b|\bexponential smoothing\b", "arima": r"\bs?arimax?\b",
+    "regression": r"\b(?:(?:seasonal|festival|ridge) )?(?:(?:\+|and|&) festival )?regression\b", "moving_average": r"\bmoving average\b|\bwma\b",
 }
 
 UP = r"\b(?:up|rises?|rising|raised?|raising|increas\w*|higher|hikes?|more|grows?|growing|growth|jumps?|surges?|spikes?|extra|gains?|costlier|expensive|climbs?)\b"
@@ -65,6 +69,7 @@ class Question:
     festival: Optional[str] = None
     category: Optional[str] = None
     term: Optional[str] = None
+    method: Optional[str] = None                          # the first forecast method named in the question
     changes: dict = field(default_factory=dict)           # price, demand, promo, delay, lead_time, price_to, price_by
     missing: List[str] = field(default_factory=list)      # a change was named without a number
     stock: Optional[int] = None
@@ -233,13 +238,12 @@ def _find_kind(q: Question, t: str) -> str:
         return "what_if"
     if q.missing or (_has(r"\bwhat if\b", t) and not (q.stock is not None or q.service or q.region or q.changes)):
         return "what_if_missing"
-    arima = _has(TERMS["arima"], t)
-    if arima and _has(r"\b(?:why|reasons?|how come|than)\b", t) and _has(r"\b(?:accura\w+|errors?|wrong|worse|worst|bad|poor\w*|weak\w*|better|best|behind|used|chosen|picked|win|wins|lose|loses)\b", t):
-        return "arima_gap"
+    if q.method and _has(r"\b(?:why|reasons?|how come|than)\b", t) and _has(r"\b(?:accura\w+|errors?|wrong|worse|worst|bad|poor\w*|weak\w*|better|best|behind|used|chosen|picked|win|wins|lose|loses)\b", t):
+        return "method_gap"
     if q.term and _has(r"\b(?:what(?:'s| is| are| does)|mean\w*|define|definition|explain|how is|how do you (?:calculate|work out))\b", t) and not _has(r"\bwhat if\b", t):
         return "term"
-    if arima and (q.festival or _has(r"\b(?:week(?:ly|days?|ends?)|season\w*|cycl\w+|patterns?|festivals?|festive|holidays?)\b", t)):
-        return "arima_patterns"
+    if q.method and (q.festival or _has(r"\b(?:week(?:ly|days?|ends?)|season\w*|cycl\w+|patterns?|festivals?|festive|holidays?)\b", t)):
+        return "method_patterns"
     if len(q.regions) >= 2 or _has(r"\b(?:which|what|best|top|each|every|all|by|per|compare)\b.{0,12}\b(?:regions?|cities|city|zones?)\b|\bwhere (?:does|do|is)\b.{0,40}\b(?:sell|sells|sold|demand)\b", t):
         return "regions"
     if len(q.products) >= 2:
@@ -299,10 +303,14 @@ def understand(text: str) -> Question:
     t = re.sub(r"\bsku[\s\-#]*\d{1,3}\b", " ", t)       # so the code is not read as a number
     t = " ".join(re.sub(r"\(\s*\)", " ", _plain_numbers(t)).split())
 
+    named = {name: m.start() for name, words in METHODS.items() if (m := re.search(words, t))}
+    q.method = min(named, key=named.get, default=None)
+    t = re.sub("|".join(METHODS.values()), "thismethod", t)       # a word that no rule below looks for
+
     q.regions = [r for r, words in REGION_WORDS.items() if _has(rf"\b(?:{words})\b", t)]
     q.region = q.regions[0] if len(q.regions) == 1 else "ALL" if _has(r"\b(?:all|whole|across) (?:of )?india\b|\ball regions\b", t) else None
     q.festival = next((f for f, words in {**FESTIVAL_WORDS, **SEASON_WORDS}.items() if _has(rf"\b(?:{words})\b", t)), None)
-    q.term = next((name for name, words in TERMS.items() if _has(words, t)), None)
+    q.term = next((name for name, words in TERMS.items() if _has(words, t)), q.method)
     if not q.products:
         q.category = next((c for word, c in CATEGORIES.items() if _has(rf"\b{word}s?\b", t)), None)
     _read_changes(q, t)

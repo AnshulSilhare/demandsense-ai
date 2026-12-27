@@ -192,35 +192,102 @@ def test_old_method_name_is_understood_but_not_shown(client):
     assert "ARIMA" in [m["model_name"] for m in board] and "SARIMAX" not in json.dumps(board)
 
 
-@pytest.mark.parametrize("question", [
-    "Does ARIMA capture weekly patterns and festivals like Diwali?", "Does SARIMAX use seasonality?",
-    "Can ARIMA handle weekends?", "Why does ARIMA miss festivals?",
+# ── Questions about one of the five forecast methods ──
+METHOD_NAMES = {"ARIMA": "ARIMA", "SARIMAX": "ARIMA", "XGBoost": "XGBoost", "Holt-Winters": "ExponentialSmoothing",
+                "the moving average": "MovingAverage_14d", "the seasonal + festival regression": "Seasonal + festival regression"}
+
+
+def leaderboard(client, sku):
+    board = client.get("/api/forecast", params={"sku": sku, "include_llm": "false"}).json()["forecast_res"]["leaderboard"]
+    return sorted(board, key=lambda m: m["mape"])
+
+
+@pytest.mark.parametrize("name, title", [
+    ("ARIMA", "ARIMA does not look for weekly patterns, seasons or festivals"),
+    ("SARIMAX", "ARIMA does not look for weekly patterns, seasons or festivals"),
+    ("the moving average", "The 14-day moving average does not look for weekly patterns, seasons or festivals"),
+    ("Holt-Winters", "Holt-Winters follows the weekly pattern, but not seasons or festivals"),
+    ("XGBoost", "XGBoost learns weekly patterns, seasons and festivals, but does not look ahead to the next festival"),
+    ("the seasonal + festival regression", "Seasonal + festival regression uses weekly patterns, the time of year and festivals"),
 ])
-def test_what_arima_does_not_look_for(client, question):
-    r = ask(client, question)
-    assert r["kind"] == "arima_patterns"
-    assert r["card"]["title"] == "ARIMA does not look for weekly patterns, seasons or festivals"
+@pytest.mark.parametrize("question", [
+    "Does {} capture weekly patterns and festivals like Diwali?", "Does {} use seasonality?", "Can {} handle weekends?", "Why does {} miss festivals?",
+])
+def test_what_a_method_looks_for(client, question, name, title):
+    r = ask(client, question.format(name))
+    assert r["kind"] == "method_patterns" and r["card"]["title"] == title
     assert "Diwali" not in r["answer"] and "SARIMAX" not in r["answer"]
 
 
+def test_xgboost_really_does_not_look_ahead_to_festivals():
+    """The answer says so. If the forecaster changes, this fails and the text must change too."""
+    from src.forecasting.xgboost_model import XGBoostForecaster
+    seen = []
+
+    class Model:
+        def predict(self, x):
+            seen.append(x.iloc[0].to_dict())
+            return [100.0]
+
+    f = XGBoostForecaster()
+    f.model, f.is_fitted, f.last_train_date = Model(), True, pd.Timestamp("2026-10-15")
+    f.last_row = pd.Series({"day_of_week": 3, "month": 10, "is_any_festival_period": 0, "days_to_nearest_festival": 24, "lag_7": 90.0})
+    f.feature_names = list(f.last_row.index)
+    f.predict(30)                                                     # Diwali, 8 November 2026, is inside these 30 days
+    assert len({x["day_of_week"] for x in seen}) == 7 and {x["month"] for x in seen} == {10, 11}
+    assert {(x["is_any_festival_period"], x["days_to_nearest_festival"], x["lag_7"]) for x in seen} == {(0, 24, 90.0)}
+
+
 @pytest.mark.parametrize("sku", ["SKU002", "SKU006", "SKU020"])      # each has another best method
+@pytest.mark.parametrize("name", METHOD_NAMES)
 @pytest.mark.parametrize("question", [
-    "Why is ARIMA less accurate than the best method here?", "Why is SARIMAX worse than the others?", "Why is ARIMA not the best method?",
+    "Why is {} less accurate than the best method here?", "Why is {} worse than the others?", "Why is {} the best method?",
 ])
-def test_why_arima_is_less_accurate(client, question, sku):
-    r = ask(client, question, sku_id=sku)
-    board = client.get("/api/forecast", params={"sku": sku, "include_llm": "false"}).json()["forecast_res"]["leaderboard"]
+def test_why_a_method_is_better_or_worse(client, question, name, sku):
+    r = ask(client, question.format(name), sku_id=sku)
+    board, method = leaderboard(client, sku), METHOD_NAMES[name]
     error = {m["model_name"]: f"{m['mape']:.1f}%" for m in board}
-    best = min(board, key=lambda m: m["mape"])["model_name"]
-    assert r["kind"] == "arima_gap" and "SARIMAX" not in r["answer"]
-    assert error["ARIMA"] in r["card"]["title"] and error[best] in r["card"]["title"]
-    assert r["card"]["why"][0].startswith(f"The best method for this product is {METHOD_LABEL.get(best, best)}")
-    assert [row[1] for row in r["card"]["table"]["rows"]] == [error[m["model_name"]] for m in sorted(board, key=lambda m: m["mape"])]
+    best, shown = board[0]["model_name"], METHOD_LABEL.get(method, method)
+    assert r["kind"] == "method_gap" and "SARIMAX" not in r["answer"]
+    assert shown in r["card"]["title"].replace("the 14-day", "14-day") and error[method] in r["card"]["title"]
+    if method == best:
+        assert "lowest error" in r["card"]["title"]
+    else:
+        assert error[best] in r["card"]["title"]
+        assert r["card"]["why"][0].startswith(f"The best method for this product is {METHOD_LABEL.get(best, best)}")
+    assert [row[1] for row in r["card"]["table"]["rows"]] == [error[m["model_name"]] for m in board]
 
 
-def test_arima_question_that_names_a_product(client):
+def test_two_methods_with_almost_the_same_error(client):
+    title = ask(client, "Why is Holt-Winters less accurate than the best method?", sku_id="SKU003")["card"]["title"]
+    assert "6.21%" in title and "6.20%" in title                      # both would be shown as 6.2%
+
+
+@pytest.mark.parametrize("name", METHOD_NAMES)
+def test_how_accurate_one_method_is(client, name):
+    r = ask(client, f"How accurate is {name}?")
+    mape = next(m["mape"] for m in leaderboard(client, "SKU002") if m["model_name"] == METHOD_NAMES[name])
+    assert r["kind"] == "accuracy" and f"{mape:.1f}% off" in r["card"]["title"]
+
+
+def test_method_question_that_names_a_product(client):
     r = ask(client, "Why is ARIMA less accurate than the best method for honey?")
-    assert r["kind"] == "arima_gap" and "Pure Honey 500g" in r["card"]["title"]
+    assert r["kind"] == "method_gap" and "Pure Honey 500g" in r["card"]["title"]
+    ask(client, "Why is XGBoost less accurate than the best method?")
+    again = ask(client, "What about chips?")
+    assert again["kind"] == "method_gap" and again["card"]["title"].startswith("For Premium Chips 150g, XGBoost was")
+
+
+def test_winter_is_still_a_season(client):
+    assert ask(client, "How do winters change sales of honey?")["kind"] == "festival"
+    assert ask(client, "Which products sell more in winter?")["kind"] == "festival_rank"
+    assert "in winter" not in ask(client, "What is Holt-Winters?")["answer"]
+
+
+def test_method_names_do_not_look_like_other_words():
+    for name in METHOD_NAMES:
+        q = understand(f"Tell me about {name}")
+        assert q.method and not q.festival and q.kind not in ("sales", "festival", "accuracy"), name
 
 
 @pytest.mark.parametrize("question, kind", [
@@ -256,7 +323,8 @@ def test_every_follow_up_button_gets_a_real_answer(client):
                  "What if demand doubles?", "Which products run out first?", "Compare noodles and biscuits", "Which region sells the most?",
                  "How does Diwali change sales?", "Which festivals are coming up?", "What is safety stock?", "How accurate is the forecast?",
                  "What is the price?", "List all products", "hi", "Should I reorder oil?",
-                 "Does ARIMA use seasonality?", "Why is ARIMA less accurate?"]
+                 "Does ARIMA use seasonality?", "Why is ARIMA less accurate?", "Does XGBoost use festivals?", "Why is Holt-Winters worse?",
+                 "Does Holt-Winters use festivals?", "Does the moving average use festivals?", "Does the regression use festivals?"]
     asks = {a["ask"] for q in questions for a in ask(client, q)["card"]["asks"]}
     assert len(asks) > 20
     for question in sorted(asks):

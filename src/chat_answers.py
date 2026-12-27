@@ -33,13 +33,52 @@ REGION_LABEL = {"ALL": "all India", "NORTH": "North India", "SOUTH": "South Indi
                 "EAST": "East India", "CENTRAL": "Central India"}
 METHOD_LABEL = {"ExponentialSmoothing": "Holt-Winters", "MovingAverage_14d": "14-day moving average"}
 
-# What each method looks at, for the answer to "Why is ARIMA less accurate?"
-METHOD_USES = {
-    "Seasonal + festival regression": "It uses the trend, weekday, time of year, festivals and salary days.",
-    "ExponentialSmoothing": "It follows the level, the trend and the weekly pattern.",
-    "XGBoost": "It learns from past sales, weekdays, seasons and festivals.",
-    "MovingAverage_14d": "It uses the last two weeks, with more weight on recent days.",
+# For questions about one forecast method: its name in the results, what it uses, which patterns it looks for,
+# and why it can be less accurate. Checked against the code in src/forecasting.
+_LIKELY = "That is the likely reason, because the sample data was made with such patterns."
+_OTHERS = "Other methods here do more: Holt-Winters follows the weekly pattern, and Seasonal + festival regression uses weekdays, the time of year and festivals."
+METHOD_FACTS = {
+    "arima": {
+        "id": "ARIMA",
+        "uses": "It predicts each day only from the days just before.",
+        "patterns": ("ARIMA does not look for weekly patterns, seasons or festivals",
+                     ["This app uses ARIMA(1,1,1), which predicts each day only from the days just before.", _OTHERS]),
+        "gap": ["ARIMA predicts each day only from the days just before. It does not look for weekly patterns, seasons or festivals.", _LIKELY],
+    },
+    "moving_average": {
+        "id": "MovingAverage_14d",
+        "uses": "It uses the last two weeks, with more weight on recent days.",
+        "patterns": ("The 14-day moving average does not look for weekly patterns, seasons or festivals",
+                     ["It averages the last two weeks, with more weight on recent days, and expects that same number on every day of the forecast.", _OTHERS]),
+        "gap": ["The 14-day moving average expects the same number on every day. It does not look for weekly patterns, seasons or festivals.", _LIKELY],
+    },
+    "holt_winters": {
+        "id": "ExponentialSmoothing",
+        "uses": "It follows the level, the trend and the weekly pattern.",
+        "patterns": ("Holt-Winters follows the weekly pattern, but not seasons or festivals",
+                     ["It follows the level, the trend and a pattern that repeats every 7 days.",
+                      "Seasonal + festival regression also uses the time of year and festivals."]),
+        "gap": ["Holt-Winters follows the weekly pattern, but it does not look for seasons or festivals.", _LIKELY],
+    },
+    "xgboost": {
+        "id": "XGBoost",
+        "uses": "It learns from past sales, weekdays, seasons and festivals.",
+        "patterns": ("XGBoost learns weekly patterns, seasons and festivals, but does not look ahead to the next festival",
+                     ["It learns from past sales, weekdays, seasons and festivals.",
+                      "When it forecasts, it updates the weekday and the month for each day. The festival information stays as it was on the last day of sales."]),
+        "gap": ["When XGBoost forecasts, it updates the weekday and the month for each day. The festival information and most of the past sales it uses stay as they were on the last day of sales.",
+                "That can be a reason, but the test shows only how big the gap is, not why."],
+    },
+    "regression": {
+        "id": "Seasonal + festival regression",
+        "uses": "It uses the trend, weekday, time of year, festivals and salary days.",
+        "patterns": ("Seasonal + festival regression uses weekly patterns, the time of year and festivals",
+                     ["It adds up the effects of trend, weekday, time of year, festivals and salary days."]),
+        "gap": ["Seasonal + festival regression uses the trend, weekday, time of year, festivals and salary days.",
+                "The test shows only how big the gap is, not why."],
+    },
 }
+METHOD_USES = {m["id"]: m["uses"] for m in METHOD_FACTS.values()}
 
 TERM_TEXT = {
     "safety_stock": ("Safety stock is extra stock for busy days or late deliveries", "It grows when daily sales jump around more, when delivery takes longer, or when you want a higher service level."),
@@ -293,8 +332,10 @@ class RuleAnswers:
         d = d or self.use("get_forecast_accuracy", sku_id=self.sku)
         m = d["methods"]
         label = lambda x: METHOD_LABEL.get(x["method"], x["method"])
+        asked = next((x for x in m if self.q.method and x["method"] == METHOD_FACTS[self.q.method]["id"]), None)
         return {
-            "title": f"The forecast for {self.name} was {m[0]['mape_pct']:.1f}% off on an average day of the test",
+            "title": f"For {self.name}, {self.method_name(asked['method'])} was {asked['mape_pct']:.1f}% off on an average day of the test" if asked
+                     else f"The forecast for {self.name} was {m[0]['mape_pct']:.1f}% off on an average day of the test",
             "table": {"head": ["Method", "Average error"], "rows": [[label(x), f"{x['mape_pct']:.1f}%"] for x in m]},
             "why": [f"Five methods were tested on the last {d['test_days']} days of sales, which they had not seen. {label(m[0])} had the lowest error, so it is used.",
                     "This is generated sample data. Real sales would be harder to forecast."],
@@ -303,26 +344,36 @@ class RuleAnswers:
                      self.about("What is MAPE?", "What does MAPE mean?")],
         }
 
-    def arima_gap(self) -> dict:
-        """Why ARIMA is less accurate than the best method. The errors come from the saved test."""
+    @staticmethod
+    def method_name(method) -> str:
+        """The name inside a sentence."""
+        return ("the " if method == "MovingAverage_14d" else "") + METHOD_LABEL.get(method, method)
+
+    def method_gap(self) -> dict:
+        """Why a method is better or worse than the others. The errors come from the saved test."""
         d = self.use("get_forecast_accuracy", sku_id=self.sku)
-        card = self.accuracy(d)
-        error = {m["method"]: f"{m['mape_pct']:.1f}%" for m in d["methods"]}
-        best = d["methods"][0]["method"]
-        if "ARIMA" not in error or best == "ARIMA":
+        card, facts = self.accuracy(d), METHOD_FACTS[self.q.method]
+        error, method, best = {m["method"]: m["mape_pct"] for m in d["methods"]}, facts["id"], d["methods"][0]["method"]
+        if method not in error:
             return card
-        card["title"] = f"For {self.name}, ARIMA was {error['ARIMA']} off on an average day of the test and the best method {error[best]}"
-        card["why"] = [f"The best method for this product is {METHOD_LABEL.get(best, best)}. {METHOD_USES.get(best, '')}".strip(),
-                       "ARIMA predicts each day only from the days just before. It does not look for weekly patterns, seasons or festivals.",
-                       "That is the likely reason, because the sample data was made with such patterns."]
+        if method == best:
+            card["title"] = f"For {self.name}, {self.method_name(method)} had the lowest error: {error[method]:.1f}% off on an average day of the test"
+            card["why"] = [facts["uses"], card["why"][0]]
+            return card
+        digits = 2 if f"{error[method]:.1f}" == f"{error[best]:.1f}" else 1      # 6.21% and 6.20%, not 6.2% twice
+        card["title"] = f"For {self.name}, {self.method_name(method)} was {error[method]:.{digits}f}% off on an average day of the test and the best method {error[best]:.{digits}f}%"
+        card["why"] = [f"The best method for this product is {METHOD_LABEL.get(best, best)}. {METHOD_USES.get(best, '')}".strip(), *facts["gap"]]
         return card
 
-    def arima_patterns(self) -> dict:
+    def method_patterns(self) -> dict:
+        title, why = METHOD_FACTS[self.q.method]["patterns"]
+        name = self.method_name(METHOD_FACTS[self.q.method]["id"])
         return {
-            "title": "ARIMA does not look for weekly patterns, seasons or festivals",
-            "why": ["This app uses ARIMA(1,1,1), which predicts each day only from the days just before.",
-                    "Other methods here do more: Holt-Winters follows the weekly pattern, and Seasonal + festival regression uses weekdays, the time of year and festivals."],
-            "asks": [self.about("Why is ARIMA less accurate?", "Why is ARIMA less accurate than the best method for {it}?"),
+            "title": title,
+            "why": list(why),
+            "asks": [self.about("Why is ARIMA less accurate?", "Why is ARIMA less accurate than the best method for {it}?")
+                     if self.q.method == "arima" else       # the others are the best method for some products
+                     self.about(f"How good is {name}?", f"Why is {name} better or worse than the other methods for {{it}}?"),
                      self.about("How accurate is the forecast?", "How accurate is the forecast for {it}?")] if self.sku else self.starters(),
         }
 
@@ -638,7 +689,7 @@ class RuleAnswers:
             return self.which_product(self.q.unsure)
         if kind.startswith("rank_") or kind == "festival_rank":
             return self.rank()
-        if kind in ("list", "data", "help", "thanks", "off_topic", "unclear", "unknown_product", "term", "arima_patterns", "author", "cannot_order", "no_costs", "date"):
+        if kind in ("list", "data", "help", "thanks", "off_topic", "unclear", "unknown_product", "term", "method_patterns", "author", "cannot_order", "no_costs", "date"):
             return getattr(self, kind)()
         if kind == "compare":
             skus = self.q.products[:4]
