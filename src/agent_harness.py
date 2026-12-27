@@ -45,6 +45,7 @@ Rules:
 - Use the page settings below (product, stock, delivery time, service level, region) unless the question names others.
 - Questions about several or all products: rank_products or compare_products.
 - SARIMAX in a question means the ARIMA method.
+- ARIMA here is ARIMA(1,1,1): it predicts each day only from the days just before. Never say that ARIMA uses seasonality, weekly or cyclical patterns, festivals or other outside factors.
 - Dates come from the tools. The forecast covers only the 30 days given below.
 - Write numbers the Indian way (3,32,381) and money with the rupee sign.
 - Never promise savings, service or accuracy that a tool did not return. Order value is at the selling price, not cost.

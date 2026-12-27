@@ -78,6 +78,16 @@ def test_chat_uses_gemini_and_its_tools(client, use):
     assert {d["name"] for d in declared} == set(main.tools.get_tool_names())
 
 
+def test_gemini_is_told_what_arima_does_not_do(client, use):
+    use(fake_gemini.TEST_KEY)
+    chat(client, "What is SARIMAX?")
+    assert fake_gemini.requests_seen
+    for request in fake_gemini.requests_seen:       # sent with every step, also after a tool call
+        told = json.dumps(request["body"]["systemInstruction"])
+        assert "SARIMAX in a question means the ARIMA method" in told
+        assert "Never say that ARIMA uses seasonality" in told
+
+
 def test_chat_remembers_only_its_own_session(client, use):
     use(fake_gemini.TEST_KEY)
     chat(client, "First question about SKU001")
