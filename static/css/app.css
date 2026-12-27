@@ -120,9 +120,7 @@ select.ds-input { appearance: none; padding-right: 36px; text-overflow: ellipsis
 .ds-header { position: sticky; top: 0; z-index: 50; background: var(--ds-bg); border-bottom: 1px solid var(--ds-line); }
 .ds-header__in { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; }
 .ds-logo { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--ds-ink); white-space: nowrap; }
-.ds-mark { width: 26px; height: 26px; }
-.ds-mark rect { fill: var(--ds-accent); }
-.ds-mark path { fill: none; stroke: var(--ds-on-accent); stroke-width: 2.4; stroke-linecap: round; }
+.ds-mark { width: 32px; height: 32px; }
 .ds-nav { display: flex; gap: 4px; }
 .ds-nav a { display: flex; align-items: center; min-height: 40px; padding: 0 14px; font-weight: 500; color: var(--ds-ink2); border-radius: 10px; transition: background-color .15s ease, color .15s ease; }
 .ds-nav .ds-icon { display: none; }
