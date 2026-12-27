@@ -182,6 +182,16 @@ def test_meaning_festival_and_accuracy(client):
     assert len(ask(client, "How accurate is the forecast?")["card"]["table"]["rows"]) == 5
 
 
+def test_old_method_name_is_understood_but_not_shown(client):
+    old, new = (ask(client, f"What is {name}?")["card"] for name in ("SARIMAX", "ARIMA"))
+    assert old == new and old["title"].startswith("ARIMA is a forecast method")
+    table = ask(client, "How accurate is SARIMAX?")["card"]["table"]["rows"]
+    assert "ARIMA" in [row[0] for row in table]
+    assert "SARIMAX" not in json.dumps([old, table])
+    board = client.get("/api/forecast", params={"sku": "SKU002"}).json()["forecast_res"]["leaderboard"]
+    assert "ARIMA" in [m["model_name"] for m in board] and "SARIMAX" not in json.dumps(board)
+
+
 @pytest.mark.parametrize("question, kind", [
     ("What is the weather today?", "off_topic"),
     ("asdf qwer", "unclear"),

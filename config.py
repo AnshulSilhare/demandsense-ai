@@ -533,7 +533,7 @@ INDIAN_FESTIVALS = {
         "name": "Diwali",
         "dates": [
             date(2022, 10, 24), date(2023, 11, 12), date(2024, 11, 1),
-            date(2025, 10, 20), date(2026, 10, 8),
+            date(2025, 10, 20), date(2026, 11, 8),
         ],
         "ramp_up_days": 15,          # Shopping starts 2 weeks before
         "post_days": 3,              # Brief post-Diwali dip
@@ -543,7 +543,7 @@ INDIAN_FESTIVALS = {
         "name": "Holi",
         "dates": [
             date(2022, 3, 18), date(2023, 3, 8), date(2024, 3, 25),
-            date(2025, 3, 14), date(2026, 3, 3),
+            date(2025, 3, 14), date(2026, 3, 4),
         ],
         "ramp_up_days": 7,
         "post_days": 3,
@@ -573,7 +573,7 @@ INDIAN_FESTIVALS = {
         "name": "Ganesh Chaturthi",
         "dates": [
             date(2022, 8, 31), date(2023, 9, 19), date(2024, 9, 7),
-            date(2025, 8, 27), date(2026, 9, 15),
+            date(2025, 8, 27), date(2026, 9, 14),
         ],
         "ramp_up_days": 5,
         "post_days": 10,             # 10-day celebration (Ganapati Visarjan)

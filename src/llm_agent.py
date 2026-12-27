@@ -158,9 +158,9 @@ Write plain text inside each value, with no markdown.
         elif "XGBoost" in winning_model_name:
             model_rat = (f"{winning_model_name} selected (MAPE: {mape}%) for superior handling of non-linear "
                          f"feature interactions across temperature, weekend, and salary cycle flags.")
-        elif "SARIMAX" in winning_model_name or "ARIMA" in winning_model_name:
-            model_rat = (f"{winning_model_name} selected (MAPE: {mape}%) capturing complex weekly autocorrelation "
-                         f"and stationary time series trends.")
+        elif "ARIMA" in winning_model_name:
+            model_rat = (f"{winning_model_name} selected (MAPE: {mape}%) for the lowest average error in the test. "
+                         f"It predicts each day from the days just before.")
         else:
             model_rat = (f"{winning_model_name} selected (MAPE: {mape}%) providing robust baseline performance "
                          f"with minimal variance for steady demand items.")

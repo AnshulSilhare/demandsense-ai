@@ -1,8 +1,8 @@
 """
-DemandSense AI — SARIMAX / ARIMA Forecaster
-============================================
-Implements Seasonal AutoRegressive Integrated Moving Average (SARIMAX).
-Captures complex autocorrelation structures and weekly seasonality.
+DemandSense AI — ARIMA Forecaster
+=================================
+Runs ARIMA(1,1,1): each day is predicted from the days just before it.
+It has no weekly or seasonal part and uses no outside factors.
 
 Author: Anshul Silhare
 """
@@ -17,12 +17,11 @@ warnings.filterwarnings("ignore")
 
 
 class ARIMAForecaster(BaseForecaster):
-    """SARIMAX (p,d,q) x (P,D,Q,s) forecaster."""
+    """ARIMA (p,d,q) forecaster."""
 
-    def __init__(self, order=(1, 1, 1), seasonal_order=(1, 0, 1, 7)):
-        super().__init__("SARIMAX")
+    def __init__(self, order=(1, 1, 1)):
+        super().__init__("ARIMA")
         self.order = order
-        self.seasonal_order = seasonal_order
         self.model_fit = None
 
     def fit(self, train_df: pd.DataFrame) -> "ARIMAForecaster":
@@ -34,7 +33,7 @@ class ARIMAForecaster(BaseForecaster):
             model = ARIMA(series, order=self.order)
             self.model_fit = model.fit()
         except Exception:
-            # Fallback simple auto-regressive / mean model
+            # Fallback: a plain ARIMA(1,1,0). SARIMAX is only the name of the library class.
             model = SARIMAX(series, order=(1, 1, 0), enforce_stationarity=False)
             self.model_fit = model.fit(disp=False, maxiter=25)
 

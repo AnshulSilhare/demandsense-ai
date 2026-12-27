@@ -8,7 +8,7 @@ For a given SKU and Region (or overall category):
   2. Instantiate & fit all 5 forecasting models:
        - Moving Average (14d)
        - Exponential Smoothing (Holt-Winters)
-       - SARIMAX / ARIMA
+       - ARIMA
        - Prophet (with Indian festival calendar)
        - XGBoost Regressor
   3. Evaluate each model on unseen Test data using MAPE, RMSE, MAE, WAPE
@@ -46,7 +46,7 @@ class ModelAutoSelector:
         return [
             MovingAverageForecaster(window=14, weighted=True),
             ExpSmoothingForecaster(seasonal_periods=7),
-            ARIMAForecaster(order=(1, 1, 1), seasonal_order=(1, 0, 1, 7)),
+            ARIMAForecaster(order=(1, 1, 1)),
             ProphetForecaster(),
             XGBoostForecaster(),
         ]
@@ -147,7 +147,7 @@ class ModelAutoSelector:
             return MovingAverageForecaster(window=14, weighted=True)
         elif model_name == "ExponentialSmoothing":
             return ExpSmoothingForecaster(seasonal_periods=7)
-        elif model_name == "SARIMAX":
+        elif model_name == "ARIMA":
             return ARIMAForecaster()
         elif model_name == PROPHET_NAME:
             return ProphetForecaster()

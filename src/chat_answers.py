@@ -48,7 +48,7 @@ TERM_TEXT = {
     "what_if": ("The What-if screen compares today's plan with a changed one", "You can change demand, price, an offer and the delivery time."),
     "xgboost": ("XGBoost is a machine learning method built from many small decision trees", "Here it learns from past sales, weekdays, seasons and festivals. It is one of the five methods that are compared."),
     "holt_winters": ("Holt-Winters is a forecast method that follows the level, the trend and the weekly pattern", "It gives recent days more weight than old ones."),
-    "arima": ("ARIMA is a forecast method that looks at how each day depends on the days before", "In this app the method named SARIMAX runs as ARIMA(1,1,1), without a seasonal part."),
+    "arima": ("ARIMA is a forecast method that looks at how each day depends on the days before", "This app uses ARIMA(1,1,1), which does not look for weekly or seasonal patterns."),
     "regression": ("Seasonal + festival regression adds up the effects of trend, weekday, time of year, festivals and salary days", "It is the method that wins for most products in this sample data."),
     "moving_average": ("The 14-day moving average uses the last two weeks, with more weight on recent days", "It is the simple method that the others have to beat."),
 }

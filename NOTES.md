@@ -94,5 +94,5 @@ At each time step $t$ with seasonal cycle period $m$ (where $m=7$ for weekly cyc
   * **Offline Fallback Engine**: A deterministic Python rule-based expert system guaranteeing 100% uptime when API keys are not supplied.
 * **Data Privacy Guarantee**:
   * Raw customer CSVs, store-level logs, and transaction tables **never leave the local server**.
-  * All ML training (XGBoost, SARIMAX, Holt-Winters) and supply chain equations (Safety Stock, Reorder Point, Days of Supply) execute locally in Python.
+  * All ML training (XGBoost, ARIMA, Holt-Winters) and supply chain equations (Safety Stock, Reorder Point, Days of Supply) execute locally in Python.
   * Only 5 aggregate numerical summary metrics are sent to the LLM for executive narrative synthesis.
