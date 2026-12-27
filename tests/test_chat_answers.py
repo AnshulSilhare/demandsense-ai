@@ -278,6 +278,15 @@ def test_method_question_that_names_a_product(client):
     assert again["kind"] == "method_gap" and again["card"]["title"].startswith("For Premium Chips 150g, XGBoost was")
 
 
+@pytest.mark.parametrize("sku", ["SKU002", "SKU006", "SKU020"])
+def test_is_a_method_used(client, sku):
+    best = leaderboard(client, sku)[0]["model_name"]
+    for name, method in METHOD_NAMES.items():
+        r = ask(client, f"Is {name} used for this product?", sku_id=sku)
+        assert r["kind"] == "method_used"
+        assert r["card"]["title"].startswith("Yes, " if method == best else "No, ") and METHOD_LABEL.get(best, best) in r["card"]["title"]
+
+
 def test_winter_is_still_a_season(client):
     assert ask(client, "How do winters change sales of honey?")["kind"] == "festival"
     assert ask(client, "Which products sell more in winter?")["kind"] == "festival_rank"

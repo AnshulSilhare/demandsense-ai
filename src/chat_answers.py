@@ -365,6 +365,14 @@ class RuleAnswers:
         card["why"] = [f"The best method for this product is {METHOD_LABEL.get(best, best)}. {METHOD_USES.get(best, '')}".strip(), *facts["gap"]]
         return card
 
+    def method_used(self) -> dict:
+        """Is this method behind the forecast? The one with the lowest error is."""
+        d = self.use("get_forecast_accuracy", sku_id=self.sku)
+        card, method, best = self.accuracy(d), METHOD_FACTS[self.q.method]["id"], d["methods"][0]["method"]
+        where = "" if self.plan["region"] == "ALL" else " for all India"
+        card["title"] = f"{'Yes' if method == best else 'No'}, the forecast for {self.name}{where} uses {self.method_name(best)}"
+        return card
+
     def method_patterns(self) -> dict:
         title, why = METHOD_FACTS[self.q.method]["patterns"]
         name = self.method_name(METHOD_FACTS[self.q.method]["id"])

@@ -244,6 +244,8 @@ def _find_kind(q: Question, t: str) -> str:
         return "term"
     if q.method and (q.festival or _has(r"\b(?:week(?:ly|days?|ends?)|season\w*|cycl\w+|patterns?|festivals?|festive|holidays?)\b", t)):
         return "method_patterns"
+    if q.method and _has(r"\b(?:used|chosen|picked|(?:you|we|app) use)\b", t):
+        return "method_used"
     if len(q.regions) >= 2 or _has(r"\b(?:which|what|best|top|each|every|all|by|per|compare)\b.{0,12}\b(?:regions?|cities|city|zones?)\b|\bwhere (?:does|do|is)\b.{0,40}\b(?:sell|sells|sold|demand)\b", t):
         return "regions"
     if len(q.products) >= 2:
